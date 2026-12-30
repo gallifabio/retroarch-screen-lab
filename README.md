@@ -153,6 +153,8 @@ RetroArch outputs one image. Showing the two halves of a DS or 3DS on two panels
 
 On a single display, *Screens: automatic*, *Stacked* and *Side by side* put both console panels in one image, as the cores do. RetroArch scales that combined image, and the page reports the size each panel ends up with. On a 1024×768 screen, a stacked DS image is 512×768, so each panel is 512×384. *Screen used* counts only the panels, not the black areas beside the narrower one, as on 3DS.
 
+**Uneven sides.** RetroArch places the image on whole screen pixels. When it overflows by an odd number of pixels, one side loses one pixel more than the other. For example, 215 px become 107 on the left and 108 on the right, which is 18.3 and 18.5 native columns at 5.84×. The page explains this next to the numbers.
+
 **Gap between screens** is measured in native pixels, like the *Screen Gap* option of the [DeSmuME core](https://docs.libretro.com/library/desmume/), which goes from 0 to 100. The page extends it to every dual-screen system, although other cores may not offer it. The gap is part of the image that RetroArch scales, so 10 px at 2× take 20 px on screen, and a gap can lower the integer multiple. The page says when that happens.
 
 ## Your own devices

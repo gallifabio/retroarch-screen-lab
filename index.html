@@ -918,8 +918,11 @@ const plural=(v,t)=>nf(v,1)+' '+t+(Math.abs(v-1)<.05?'':'s');
 /* "8 rows (4 top, 4 bottom)" from [top,right,bottom,left] */
 function sideTxt(v){const one=(t,a,b,x,y)=>a+b>.01?plural(a+b,t)+` (${[a>.01&&nf(a,1)+' '+x,b>.01&&nf(b,1)+' '+y].filter(Boolean).join(', ')})`:'';return[one('row',v[0],v[2],'top','bottom'),one('column',v[3],v[1],'left','right')].filter(Boolean).join(' and ')}
 const lossTxt=r=>sideTxt(lossOf(r).side);
+/* an odd number of cut pixels cannot be split evenly: RetroArch drops the half pixel, so one side loses one more */
+function oddTxt(r){if(r.o.ar===AR_CUSTOM)return'';const n=nativeOut(r);
+  return[[0,2,'Top and bottom'],[3,1,'Left and right']].map(([a,b,t])=>Math.abs(r.out[a]-r.out[b])===1&&nf(n[a],1)!==nf(n[b],1)?` ${t} differ by one screen pixel because the image overflows by ${nf(r.out[a]+r.out[b])} px, an odd number.`:'').join('')}
 function lossLong(r){const a=sideTxt(r.crop),b=sideTxt(nativeOut(r));if(!a&&!b)return'The whole native picture is visible.';
-  return'Lost in total: '+lossTxt(r)+(a&&b?`. Crop Overscan removes ${a}; off-screen: ${b}.`:a?', all removed by Crop Overscan.':', all off-screen.')}
+  return'Lost in total: '+lossTxt(r)+(a&&b?`. Crop Overscan removes ${a}; off-screen: ${b}.`:a?', all removed by Crop Overscan.':', all off-screen.')+oddTxt(r)}
 const WHY={off:'Integer Scale is off: the image fills the screen while keeping its aspect ratio, at a non-integer scale.',
  noroom:'The frame is larger than the screen even at 1×: RetroArch ignores Integer Scale and fits the image.',
  margin:'Smart found borders above 12% on both axes: RetroArch falls back to non-integer scaling.',
