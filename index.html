@@ -157,7 +157,9 @@ figcaption{text-align:center}
 <aside id="side" aria-label="Settings">
 <fieldset><legend>Best fit</legend>
 <label class="sw"><input type="checkbox" id="best">Find the best combination</label>
-<p class="s" style="margin-top:6px">Fills the screen with the least distortion and the fewest lost pixels. It takes over the scaling and aspect ratio settings.</p>
+<p class="s" style="margin-top:6px">Fills as much of the screen as possible with little distortion and few lost pixels. It takes over the scaling and aspect ratio settings.</p>
+<div id="maxbox"><label class="f">Maximum distortion, %<input type="number" id="bestmax" min="0" max="100" step="1"></label>
+<p class="s" style="margin-top:6px">0 keeps the original shape, 100 means no limit.</p></div>
 <div id="bestbox"><div class="seg" id="bestm" role="group" aria-label="Best fit on two screens"><button data-v="each">Each screen</button><button data-v="both">Both screens</button></div>
 <p class="s" style="margin-top:6px">Each screen gets its own settings, or both share one combination. The controls below show the main screen.</p></div></fieldset>
 <fieldset><legend>Scaling</legend>
@@ -850,7 +852,7 @@ $('ngames').textContent=nf(GAMES.length);
 /* ---------- State ---------- */
 const KEY='retroarch-screen-lab.v1',COL={game:'#2f6fde',game2:'#2f9e62',bars:'#000000',cut:'#ff5a1f',over:'#f2b705'},ACCENT='#0080c0';
 const DEF={theme:'auto',accent:ACCENT,col:{...COL},integer:true,scaling:0,axis:0,crop:true,cropMode:'core',cropMan:[8,0,8,0],force:false,ar:0,cfg:1.33,cust:{x:0,y:0,w:640,h:480},rot:0,
-  dev:'TrimUI/Brick',turn:false,multi:true,sel:['gba','snes','nes','md','psx','nds','b:puckman','b:sf2'],focus:'snes',mode:{},rev:5,best:false,bestm:'each',lay:'auto',gap:0,view:'fit',fill:'scene',cal:100,wide:false,mine:[]};
+  dev:'TrimUI/Brick',turn:false,multi:true,sel:['gba','snes','nes','md','psx','nds','b:puckman','b:sf2'],focus:'snes',mode:{},rev:5,best:false,bestm:'each',bestmax:10,lay:'auto',gap:0,view:'fit',fill:'scene',cal:100,wide:false,mine:[]};
 let st=structuredClone(DEF);
 try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');st={...st,...s,col:{...COL,...s.col},cust:{...DEF.cust,...s.cust}};if(!/^#[0-9a-f]{6}$/i.test(st.accent))st.accent=ACCENT;if((s.rev||0)<3)st.mode={};if((s.rev||0)<4){delete st.mode.psx}if((s.rev||0)<5&&st.accent==='#7d1128')st.accent=ACCENT;st.rev=5}catch(e){}   // rev 3 and 4: the list of video modes changed; rev 5: new default accent
 { /* selections saved with the previous device list: match by normalised name, else use the default */
@@ -863,6 +865,7 @@ let edId=null;   // device being edited, null for a new one
 const BRANDS=[...new Set(DEVS.map(d=>d.brand))],cleanBrand=t=>{const b=cleanName(t||'');return[...BRANDS,...st.mine.filter(x=>x.id!==edId).map(x=>x.brand)].find(x=>x.toLowerCase()===b.toLowerCase())||b};
 const cleanDev=(d,max=2)=>{const n=d&&cleanName(d.name||''),br=d?cleanBrand(d.brand):'',s=d&&Array.isArray(d.s)?d.s.slice(0,max).map(q=>({w:Math.round(+q?.w),h:Math.round(+q?.h),d:+q?.d})):[];return n&&s.length&&s.every(okS)?{id:'mio/'+n+(br?'  '+br:''),brand:br,name:n,lay:d.lay==='h'?'h':'v',s}:null};
 {const o=st.dev,raw=Array.isArray(st.mine)?st.mine:[];st.mine=[];for(const r of raw.slice(0,MAXDEV)){const d=cleanDev(r,4);if(d&&!st.mine.some(x=>x.id===d.id)){st.mine.push(d);if(r.id===o)st.dev=d.id}}}
+const okMax=v=>Math.max(0,Math.min(100,Math.round(+v)||0));st.bestmax=okMax(st.bestmax);
 const MAXGAP=200,okGap=v=>Math.max(0,Math.min(MAXGAP,Math.round(+v)||0));st.gap=okGap(st.gap);
 for(const k in COL)if(!/^#[0-9a-f]{6}$/i.test(st.col[k]))st.col[k]=COL[k];
 st.sel=st.sel.filter(sys);if(!st.sel.length)st.sel=['gba'];if(!st.sel.includes(st.focus))st.focus=st.sel[0];
@@ -915,8 +918,9 @@ function calc(s,p,S,o){
 }
 /* ---------- Best fit ----------
    Tries every combination of Integer Scale, scaling, axis, Crop Overscan and aspect ratio through the same engine.
-   1. keep the combinations that fill the screen; 2. lowest cost = distortion + share of the native picture lost;
-   3. within one point of the lowest: core aspect ratio first, then whole multiples */
+   1. drop what exceeds the distortion limit; 2. if something still fills the screen: lowest distortion + share of the native picture lost;
+   3. otherwise: least unused screen + lost picture, then least distortion;
+   4. within one point of the lowest: core aspect ratio first, then whole multiples */
 /* what whole pixels alone can change: one screen pixel, or half a pixel of RetroArch's rounded base size with Integer Scale */
 const roundTol=r=>Math.max(1/Math.min(r.v.w,r.v.h),r.intgr?.5/Math.min(r.vw,r.vh):0);
 const FULLFILL=.995,MARGIN=.01;
@@ -928,17 +932,23 @@ function score(s,p,S,o){
 const bestCache=new Map();
 /* T = [{p: frame, S: screen}, ...]: one entry, or both screens sharing the same settings */
 function best(s,T){
-  const b=opts(),key=JSON.stringify([s.rot,b.rot,T.map(({p,S})=>[p.w,p.h,p.asp,p.crop,p.pan,S.w,S.h,S.d])]);if(bestCache.has(key))return bestCache.get(key);
+  const b=opts(),max=st.bestmax>=100?Infinity:st.bestmax/100,key=JSON.stringify([s.rot,b.rot,st.bestmax,T.map(({p,S})=>[p.w,p.h,p.asp,p.crop,p.pan,S.w,S.h,S.d])]);if(bestCache.has(key))return bestCache.get(key);
   const L=[],hasCrop=T.some(t=>t.p.crop.some(Boolean)),add=o=>{const q=T.map(({p,S})=>score(s,p,S,o));
     if(o.integer&&!q.some(x=>x.r.intgr)||q.some(x=>!Number.isFinite(x.cost)))return;   // fell back to non-integer (same as off), or an empty image
-    L.push({o,q,forced:o.ar!==AR_CORE,whole:q.every(x=>x.r.intgr),fill:Math.min(...q.map(x=>x.fill)),cost:q.reduce((t,x)=>t+x.cost,0)/q.length})};
-  for(const ar of[AR_CORE,AR_FULL,AR_SQUARE,...Array(AR_CONFIG).keys()]){
-    const o={...b,ar,integer:false,scaling:0,axis:0,crop:false};add(o);
+    L.push({o,q,forced:o.ar!==AR_CORE,whole:q.every(x=>x.r.intgr),fill:Math.min(...q.map(x=>x.fill)),gone:q.reduce((t,x)=>t+1-x.fill+x.lost,0)/q.length,dist:q.reduce((t,x)=>t+x.dist,0)/q.length,
+      over:Math.max(...q.map(x=>Math.abs(x.k-1))),cost:q.reduce((t,x)=>t+x.cost,0)/q.length})};
+  /* the listed formats can be far from the limit: Config accepts any number, so try the widest and the narrowest shape allowed, in the menu's steps of 0.01 */
+  const cfgs=new Set();if(max<Infinity&&max>0)for(const{p,S}of T)for(const crop of hasCrop?[false,true]:[false]){const c=calc(s,p,S,{...b,ar:AR_CORE,integer:crop,crop}).core;cfgs.add(Math.floor(c*(1+max)*100+1e-6)/100).add(Math.ceil(c*(1-max)*100-1e-6)/100)}
+  for(const[ar,cfg]of[...[AR_CORE,AR_FULL,AR_SQUARE,...Array(AR_CONFIG).keys()].map(a=>[a,b.cfg]),...[...cfgs].filter(v=>v>=.1&&v<=16).map(v=>[AR_CONFIG,v])]){
+    const o={...b,ar,cfg,integer:false,scaling:0,axis:0,crop:false};add(o);
     for(let scaling=0;scaling<3;scaling++)for(let axis=0;axis<AXES.length;axis++)for(const crop of hasCrop?[false,true]:[false])add({...o,integer:true,scaling,axis,crop});
   }
-  const pick=(A,f)=>{const m=Math.min(...A.map(f)),w=x=>[+x.forced,+!x.whole,Math.round(f(x)*1e4),+x.o.crop,Math.round(100*Math.max(...x.q.map(q=>Math.abs(Math.log(q.r.v.w/q.r.v.h/q.r.want))))),x.o.scaling,x.o.axis];
+  const pick=(A,f,g=()=>0)=>{const m=Math.min(...A.map(f)),w=x=>[+x.forced,+!x.whole,Math.round(g(x)*100),Math.round(f(x)*1e4),+x.o.crop,Math.round(100*Math.max(...x.q.map(q=>Math.abs(Math.log(q.r.v.w/q.r.v.h/q.r.want))))),x.o.scaling,x.o.axis];
     return A.filter(x=>f(x)<=m+MARGIN).reduce((a,b)=>{const u=w(a),v=w(b),i=u.findIndex((t,j)=>t!==v[j]);return i>=0&&v[i]<u[i]?b:a})};
-  const win=pick(L.filter(x=>x.fill>=FULLFILL),x=>x.cost);
+  const ok=L.filter(x=>x.over<=max+1e-9),full=A=>A.filter(x=>x.fill>=FULLFILL),F1=full(ok);
+  const win=F1.length?pick(F1,x=>x.cost):pick(ok,x=>x.gone,x=>x.dist);
+  /* what filling the screen would take, when the limit prevents it */
+  win.need=F1.length?null:pick(full(L),x=>x.cost);
   /* for comparison: the best result that keeps the original shape, borders allowed */
   const same=x=>x.q.every(q=>q.dist<.005);win.alt=same(win)?null:pick(L.filter(same),x=>x.cost+1-x.fill);
   if(bestCache.size>4000)bestCache.clear();bestCache.set(key,win);return win;
@@ -952,24 +962,26 @@ function optsAt(s,S){
 const at=(o,i)=>Array.isArray(o)?o[i]:o;
 const primary=(s,o,S=screens())=>{const ps=parts(s,modeOf(s),S.length),i=ps.findIndex(Boolean);return calc(s,ps[i],S[i],at(o||optsAt(s,S),i))};
 /* leave Best fit keeping what it chose, so a tile can change one setting from there */
-function adopt(){if(!st.best)return;const o=primary(sys(st.focus)).o;Object.assign(st,{best:false,integer:o.integer,scaling:o.scaling,axis:o.axis,crop:o.crop,force:o.ar!==AR_CORE},o.ar!==AR_CORE?{ar:o.ar}:{})}
+function adopt(){if(!st.best)return;const o=primary(sys(st.focus)).o;Object.assign(st,{best:false,integer:o.integer,scaling:o.scaling,axis:o.axis,crop:o.crop,force:o.ar!==AR_CORE},o.ar!==AR_CORE?{ar:o.ar}:{},o.ar===AR_CONFIG?{cfg:o.cfg}:{})}
 function bestBox(s,S){
   const box=$('bfit');box.hidden=!st.best;if(!st.best)return;
   const ps=parts(s,modeOf(s),S.length),both=st.bestm==='both',one=ps.find(Boolean),dual=!!modeOf(s).b;
-  const sets=o=>[o.integer?`Integer Scale on, ${['Underscale','Overscale','Smart'][o.scaling]}, axis ${AXES[o.axis]}`:'Integer Scale off',...(o.integer&&one.crop.some(Boolean)?['Crop Overscan '+(o.crop?'on':'off')]:[]),o.ar===AR_CORE?'Aspect ratio from the core':'Force an aspect ratio: '+AR[o.ar][1]],set=o=>sets(o).map(t=>`<li>${esc(t)}</li>`).join('');
-  const res=x=>[`fills ${x.fill>=.9995?'the whole screen':pc(x.fill)+' of the screen'}${x.r.pans&&x.fill-x.r.use>.005?` (${pc(x.r.use)} without the black areas around the panels)`:''}`,x.k===1?'no distortion':`${nf(Math.abs(x.k-1)*100,1)}% ${x.k>1?'wider':'narrower'}`,x.lost>.0005?`${pc(x.lost)} of the picture lost`:'nothing lost'].join(', ');
+  const sets=o=>[o.integer?`Integer Scale on, ${['Underscale','Overscale','Smart'][o.scaling]}, axis ${AXES[o.axis]}`:'Integer Scale off',...(o.integer&&one.crop.some(Boolean)?['Crop Overscan '+(o.crop?'on':'off')]:[]),o.ar===AR_CORE?'Aspect ratio from the core':'Force an aspect ratio: '+AR[o.ar][1]+(o.ar===AR_CONFIG?' '+nf(o.cfg,2):'')],set=o=>sets(o).map(t=>`<li>${esc(t)}</li>`).join('');
+  const deform=x=>x.k===1?'no distortion':`${nf(Math.abs(x.k-1)*100,1)}% ${x.k>1?'wider':'narrower'}`;
+  const res=x=>[`fills ${x.fill>=.9995?'the whole screen':pc(x.fill)+' of the screen'}${x.r.pans&&x.fill-x.r.use>.005?` (${pc(x.r.use)} without the black areas around the panels)`:''}`,deform(x),x.lost>.0005?`${pc(x.lost)} of the picture lost`:'nothing lost'].join(', ');
   const cap=t=>t[0].toUpperCase()+t.slice(1),altTxt=(w,i)=>w.alt?`<p class="s"><b>To keep the original shape</b>, with borders: ${esc(sets(w.alt.o).join('; '))}. ${w.alt.q.map((x,j)=>(w.alt.q.length>1?`Screen ${j+1} `:'')+res(x)).map(cap).join('. ')}. <button class="try" data-o="${esc(JSON.stringify([w.alt.o.integer,w.alt.o.scaling,w.alt.o.axis,one.crop.some(Boolean)?w.alt.o.crop:null,w.alt.o.ar]))}">Try this combination</button></p>`:'';
+  const need=w=>w.need?`<p class="s">Your limit of ${st.bestmax}% leaves borders. Filling the whole screen would take: ${w.need.q.map((x,j)=>(w.need.q.length>1?`screen ${j+1} `:'')+deform(x)+(x.lost>.0005?` and ${pc(x.lost)} of the picture lost`:'')).join('; ')}.</p>`:'';
   /* with whole multiples the forced format can end up far from the shape on screen */
-  const reach=w=>{const q=w.forced?w.q.filter(x=>Math.abs(x.r.v.w/x.r.v.h/x.r.want-1)>.03):[];return q.length?`<p class="s">The shape on screen is ${q.map(x=>nf(x.r.v.w/x.r.v.h,2)+':1').join(' and ')}, not ${esc(AR[w.o.ar][1])}: with these settings RetroArch stops at the closest whole multiple it allows.</p>`:''};
+  const reach=w=>{const q=w.forced?w.q.filter(x=>Math.abs(x.r.v.w/x.r.v.h/x.r.want-1)>.03):[];return q.length?`<p class="s">The shape on screen is ${q.map(x=>nf(x.r.v.w/x.r.v.h,2)+':1').join(' and ')}, not ${esc(w.o.ar===AR_CONFIG?nf(w.o.cfg,2)+':1':AR[w.o.ar][1])}: with these settings RetroArch stops at the closest whole multiple it allows.</p>`:''};
   let h='<h3>Best fit</h3>';
   if(S.length>1&&both&&ps.filter(Boolean).length>1){
-    const w=best(s,ps.map((p,i)=>({p,S:S[i]})));h+=`<p>One combination for both screens:</p><ul>${set(w.o)}</ul>${w.q.map((x,i)=>`<p><b>${scrName(S,i)}:</b> ${res(x)}.</p>`).join('')}${reach(w)}${altTxt(w)}`;
+    const w=best(s,ps.map((p,i)=>({p,S:S[i]})));h+=`<p>One combination for both screens:</p><ul>${set(w.o)}</ul>${w.q.map((x,i)=>`<p><b>${scrName(S,i)}:</b> ${res(x)}.</p>`).join('')}${reach(w)}${need(w)}${altTxt(w)}`;
   }else if(S.length>1&&!dual){
     /* a single-screen system can run on either screen: compare them */
-    const R=S.map((q,i)=>best(s,[{p:one,S:q}])),x=R.map(w=>w.q[0]),d=x[0].cost-x[1].cost,near=Math.abs(d)<=MARGIN,di=x[0].r.inch-x[1].r.inch,tie=near&&Math.abs(di)<.05,W=near?(di>=0?0:1):d<0?0:1;
-    h+=`<p>${tie?'<b>Both screens are equally good.</b>':`<b>Screen ${W+1} is the better choice:</b> ${near?`the result is equivalent and the picture is larger, ${nf(x[W].r.inch,2)}″ against ${nf(x[1-W].r.inch,2)}″`:`it needs less compromise. Distortion plus loss is ${x[W].cost<.0005?'zero':nf(x[W].cost*100,1)+'%'}, against ${nf(x[1-W].cost*100,1)}% on screen ${2-W}`}.`}</p>`;
-    h+=`<div class="bfs">${R.map((w,i)=>`<div${!tie&&i===W?' class="on"':''}><b>${scrName(S,i)}</b><ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${reach(w)}${altTxt(w)}</div>`).join('')}</div>`;
-  }else h+=`<div class="bfs">${ps.map((p,i)=>{if(!p)return'';const w=best(s,[{p,S:S[i]}]);return`<div>${S.length>1?`<b>${scrName(S,i)}</b>`:''}<ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${reach(w)}${altTxt(w)}</div>`}).join('')}</div>`;
+    const R=S.map((q,i)=>best(s,[{p:one,S:q}])),x=R.map(w=>w.q[0]),tot=x.map(q=>q.cost+(q.fill>=FULLFILL?0:1-q.fill)),d=tot[0]-tot[1],near=Math.abs(d)<=MARGIN,di=x[0].r.inch-x[1].r.inch,tie=near&&Math.abs(di)<.05,W=near?(di>=0?0:1):d<0?0:1;
+    h+=`<p>${tie?'<b>Both screens are equally good.</b>':`<b>Screen ${W+1} is the better choice:</b> ${near?`the result is equivalent and the picture is larger, ${nf(x[W].r.inch,2)}″ against ${nf(x[1-W].r.inch,2)}″`:`it needs less compromise. Unused screen, distortion and loss add up to ${tot[W]<.0005?'zero':nf(tot[W]*100,1)+'%'}, against ${nf(tot[1-W]*100,1)}% on screen ${2-W}`}.`}</p>`;
+    h+=`<div class="bfs">${R.map((w,i)=>`<div${!tie&&i===W?' class="on"':''}><b>${scrName(S,i)}</b><ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${reach(w)}${need(w)}${altTxt(w)}</div>`).join('')}</div>`;
+  }else h+=`<div class="bfs">${ps.map((p,i)=>{if(!p)return'';const w=best(s,[{p,S:S[i]}]);return`<div>${S.length>1?`<b>${scrName(S,i)}</b>`:''}<ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${reach(w)}${need(w)}${altTxt(w)}</div>`}).join('')}</div>`;
   box.innerHTML=h;
 }
 /* one result per lit screen: {r: computation, i: screen index} */
@@ -1268,7 +1280,7 @@ function press(id,v){for(const b of $(id).children)b.setAttribute('aria-pressed'
 function render(){
   const s=sys(st.focus),m=modeOf(s),border=s.modes.find(x=>/^(With|Core frame)/.test(x.lab)),S=screens(),o=optsAt(s,S),r=primary(s,o,S),root=document.documentElement;
   /* what the controls show: the settings chosen by hand, or the ones Best fit is using */
-  const e=st.best?{...st,integer:r.o.integer,scaling:r.o.scaling,axis:r.o.axis,crop:r.o.crop,force:r.o.ar!==AR_CORE,ar:r.o.ar!==AR_CORE?r.o.ar:st.ar}:st;
+  const e=st.best?{...st,integer:r.o.integer,scaling:r.o.scaling,axis:r.o.axis,crop:r.o.crop,force:r.o.ar!==AR_CORE,ar:r.o.ar!==AR_CORE?r.o.ar:st.ar,cfg:r.o.ar===AR_CONFIG?r.o.cfg:st.cfg}:st;
   $('best').checked=st.best;$('bestbox').hidden=!st.best||S.length<2;press('bestm',st.bestm);
   for(const x of[$('integer').closest('label'),$('intbox'),$('force').closest('label'),$('arbox')]){x.inert=st.best;x.classList.toggle('off',st.best)}
   if(st.theme==='auto')delete root.dataset.t;else root.dataset.t=st.theme;
@@ -1277,7 +1289,7 @@ function render(){
   $('integer').checked=e.integer;$('crop').checked=e.crop;$('force').checked=e.force;$('axis').value=e.axis;$('cropMode').value=st.cropMode;$('rot').value=st.rot;$('theme').value=st.theme;$('cal').value=st.cal;
   $('intbox').className=e.integer&&!st.best?'':'off';$('intbox').inert=!e.integer||st.best;$('cropbox').hidden=!e.crop;$('cropman').style.display=st.cropMode==='man'?'':'none';
   $('arbox').hidden=!e.force;$('ar').value=e.ar;$('cfgbox').style.display=e.ar===AR_CONFIG?'':'none';$('custbox').style.display=e.ar===AR_CUSTOM?'':'none';
-  const set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};st.cropMan.forEach((v,i)=>set('c'+i,v));set('cfg',st.cfg);set('vx',st.cust.x);set('vy',st.cust.y);set('vw',st.cust.w);set('vh',st.cust.h);
+  const set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};st.cropMan.forEach((v,i)=>set('c'+i,v));set('cfg',e.cfg);set('bestmax',st.bestmax);$('maxbox').hidden=!st.best;set('vx',st.cust.x);set('vy',st.cust.y);set('vw',st.cust.w);set('vh',st.cust.h);
   $('lab').classList.toggle('wide',st.wide);const sb=$('sidebtn');sb.setAttribute('aria-expanded',!st.wide);sb.title=st.wide?'Show settings':'Hide settings';
   press('scaling',e.scaling);press('multi',st.multi?1:0);press('view',st.view);press('fill',st.fill);
   $('schint').textContent=['The largest whole multiple that fits completely on the screen.','The next multiple up: fills more, but crops the edges.','Overscale if it crops little, otherwise Underscale. Non-integer scale if borders stay above 12%.'][e.scaling]+(e.integer&&e.axis&&!e.scaling?' With this axis the width goes to the closest whole multiple, so some columns can fall off the screen.':'');
@@ -1370,7 +1382,7 @@ $('dev').onchange=e=>{st.dev=e.target.value;st.turn=false;devList();go()};
 $('axis').innerHTML=AXES.map((a,i)=>`<option value="${i}">${a}</option>`).join('');
 $('ar').innerHTML=AR.map((a,i)=>`<option value="${i}">${a[1]}</option>`).join('');
 const on=(id,ev,f)=>$(id).addEventListener(ev,e=>{f(e.target);go()});
-on('best','change',t=>st.best=t.checked);on('integer','change',t=>st.integer=t.checked);on('crop','change',t=>st.crop=t.checked);on('force','change',t=>st.force=t.checked);
+on('best','change',t=>st.best=t.checked);on('bestmax','input',t=>{if(t.value!=='')st.bestmax=okMax(t.value)});on('bestmax','change',t=>t.value=st.bestmax);on('integer','change',t=>st.integer=t.checked);on('crop','change',t=>st.crop=t.checked);on('force','change',t=>st.force=t.checked);
 on('axis','change',t=>st.axis=+t.value);on('cropMode','change',t=>st.cropMode=t.value);on('ar','change',t=>st.ar=+t.value);on('rot','change',t=>st.rot=+t.value);on('theme','change',t=>st.theme=t.value);
 on('mode','change',t=>{st.mode[st.focus]=+t.value;list()});on('lay','change',t=>st.lay=t.value);on('gap','input',t=>st.gap=okGap(t.value));on('gap','change',t=>t.value=st.gap);on('f1','input',t=>st.col.game=t.value);on('f2','input',t=>st.col.game2=t.value);on('cal','input',t=>st.cal=+t.value);
 for(const i of[0,1,2,3])on('c'+i,'input',t=>st.cropMan[i]=Math.max(0,Math.min(64,Math.round(+t.value)||0)));

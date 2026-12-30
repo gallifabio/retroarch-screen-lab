@@ -48,6 +48,7 @@ On desktop the vertical **Settings** bar collapses the column and enlarges the p
 | Control | Effect |
 |---|---|
 | Find the best combination | Turns on *Best fit*, described below. It takes over the scaling and aspect ratio settings. Turning it off brings your own settings back |
+| Maximum distortion | The highest change of shape Best fit may use, from 0 to 100% |
 | Each screen / Both screens | Only for two-screen devices: separate settings for each screen, or one combination for both |
 | Integer Scale | Turns whole-number scaling on or off |
 | Underscale / Overscale / Smart | RetroArch's *Integer Scale Scaling* |
@@ -164,20 +165,23 @@ Distorted does not mean wrong. SNES at 8:7 is narrower than on a television, but
 
 ### Best fit
 
-*Find the best combination* tries every mix of Integer Scale (off, Underscale, Overscale, Smart), the six axes, Crop Overscan (on or off) and aspect ratio (the core's own, plus 22 forced formats). *Config* and *Custom* are left out because they depend on values you type. Every attempt goes through the same engine as the rest of the page.
+*Find the best combination* tries every mix of Integer Scale (off, Underscale, Overscale, Smart), the six axes, Crop Overscan (on or off) and aspect ratio. The aspect ratios are the core's own, 22 forced formats and, when there is a limit, *Config* with the widest and the narrowest shape allowed. *Custom* is left out. Every attempt goes through the same engine as the rest of the page.
 
-1. Only combinations that cover at least 99.5% of the screen are kept. *Full* without Integer Scale always does, so there is always a result.
-2. Each one gets a cost: `cost = distortion + lost picture`. Distortion is the larger of `d` and `1 / d`, minus 1, so wide and narrow count the same. Lost picture is the share of native pixels removed by Crop Overscan or pushed off the screen.
-3. The lowest cost wins. Among results within one percentage point, the page prefers the core's aspect ratio, then Integer Scale.
+**Maximum distortion** is the highest change of shape you accept, 10% by default. It is compared with the percentage the page shows, for example *9.8% wider*. 0 keeps the original shape and 100 means no limit.
 
-An aspect ratio is therefore forced only when it is needed or clearly better. Distortion and loss have the same weight. This is a choice made for this page, not a rule of RetroArch.
+1. Combinations over the limit are dropped.
+2. If some of the others cover at least 99.5% of the screen, only those are kept, and the lowest `distortion + lost picture` wins. Here distortion is the larger of `d` and `1 / d`, minus 1, so wide and narrow count the same. Lost picture is the share of native pixels removed by Crop Overscan or pushed off the screen.
+3. If the limit does not allow a full screen, the lowest `unused screen + lost picture` wins. The page then says what a full screen would take.
+4. Among results within one percentage point, the page prefers the core's aspect ratio, then Integer Scale, then less distortion.
+
+These weights are a choice made for this page, not a rule of RetroArch.
 
 When the result changes the shape, the page also gives the complete settings of the best combination that keeps it, with the borders that remain. **Try this combination** turns Best fit off and applies those settings, on both screens if the device has two. The axis matters here: SNES on a 1240×1080 screen fills 80% with Underscale on axis Y, and 88.9% with Underscale on axis X, which cuts 3.1% of the picture. With whole multiples, the shape on screen can also be far from the forced format. The page says so when it happens.
 
 On devices with two screens:
 
-- **Each screen** finds separate settings for each one. For a system with a single screen, the page compares the two and names the better one: the lower cost or, when they are within one point, the larger picture. RetroArch uses one group of settings at a time, so apply those of the screen you play on.
-- **Both screens** finds the single combination with the lowest average cost that covers both.
+- **Each screen** finds separate settings for each one. For a system with a single screen, the page compares the two and names the better one: the lower sum of unused screen, distortion and loss or, when they are within one point, the larger picture. RetroArch uses one group of settings at a time, so apply those of the screen you play on.
+- **Both screens** applies the same rules to a single combination, using the average of the two screens. The limit applies to each one.
 
 The search respects the current rotation, video mode, cropped pixel values and, for DS and 3DS, screen layout and gap. Selecting a tile under *The four options compared* or *Aspect ratio* leaves Best fit and starts from the settings it found.
 
