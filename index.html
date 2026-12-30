@@ -129,6 +129,7 @@ header :focus-visible{outline-color:var(--onbrand)}header input[type=color]{back
 .mini .pn{box-shadow:inset 0 0 0 1px var(--bars)}#nums h4,.ovscreen h4{font-size:15px;margin:18px 0 0}#nums h4+.nums,.ovscreen h4+.nums{margin-top:8px}.ovscreen h4+.nums{margin-bottom:0}.ovscreen .nums+.two{margin-top:18px}
 figcaption{text-align:center}
 .il{display:flex;align-items:center;gap:8px;font-size:14px}.il input[type=number]{width:76px}
+.dist{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:20px;align-items:center;margin-top:10px}.dist svg{display:block;width:100%;max-height:130px}.dist p{margin:0}#hero .dist .nums{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}@media(max-width:560px){.dist{grid-template-columns:minmax(0,1fr)}.dist svg{max-height:110px}}
 </style></head><body>
 <header>
 <div><h1>RetroArch Screen Lab</h1><p>How every system really fills your handheld's screen, using RetroArch's own math.</p></div>
@@ -1103,6 +1104,16 @@ const natTxt=r=>r.pans?r.pans.map(q=>q.nw+'×'+q.nh).join(' + '):r.p.w+'×'+r.p.
 const mini=(r,extra='',max=170)=>`<div class="mini" style="aspect-ratio:${r.S.w}/${r.S.h};max-width:${Math.min(1,r.S.w/r.S.h)*100}%;margin:auto">${hx(r)}${extra}</div>`;
 const cutTxt=r=>{const l=lossTxt(r);return l?'loses '+l:'nothing lost'};
 
+/* Distortion: shape on screen / shape the core asks for, from the final size in pixels. 1 = none, 1.333 = 33.3% wider at the same height.
+   Differences up to one screen pixel are rounding, not distortion */
+const ratioTxt=x=>{const n=x!==1&&Math.abs(x-1)<.01?3:2;return x>=1?nf(x,n)+':1':'1:'+nf(1/x,n)};
+function distortion(r){const k=r.v.w/r.v.h/r.core,tol=1/Math.min(r.v.w,r.v.h),none=Math.abs(k-1)<=tol;
+  return{k,none,txt:none?'None':nf(Math.abs(k-1)*100,1)+'% '+(k>1?'wider':'narrower'),angle:Math.atan(1/k)*180/Math.PI,before:r.core*r.vh/r.vw,after:r.sx/r.sy,square:Math.abs(r.sx/r.sy-1)<=tol}}
+function distBox(r){
+  const d=distortion(r),R=50,rx=d.none?R:R*d.k,m=Math.max(R,rx),sw=Math.max(2,m/40),P=sw*2,box=`${-m-P} ${-R-P} ${2*(m+P)} ${2*(R+P)}`,sq=d.square&&!d.none?' Pixels are now square.':'';
+  const rows=[[nf(d.none?1:d.k,3),'shown ÷ original shape'],[d.none?'Circle':ratioTxt(d.k)+' ellipse','a circle becomes'],[nf(d.none?45:d.angle,1)+'°','a 45° diagonal becomes'],[ratioTxt(d.before)+' → '+ratioTxt(d.square?1:d.after),'pixel shape, before → after']];
+  return`<h4>Distortion</h4><div class="dist"><svg viewBox="${box}" style="aspect-ratio:${m+P}/${R+P}" role="img" aria-label="${d.none?'A circle stays a circle':'A circle becomes a '+ratioTxt(d.k)+' ellipse'}"><ellipse rx="${rx}" ry="${R}" fill="var(--act)" fill-opacity=".22" stroke="var(--act)" stroke-width="${sw}"/><circle r="${R}" fill="none" stroke="var(--ink)" stroke-width="${sw}" stroke-dasharray="${sw*3} ${sw*2.5}"/></svg><div><p>${d.none?'<b>No distortion</b>: same shape as the original.':`<b>${d.txt}</b> than the original shape. The dashed line is the original circle.`}${sq}</p><div class="nums">${rows.map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('')}</div></div></div>`}
+
 function cards(){
   const S=screens(),o=opts(),multi=st.sel.length>1;$('multisec').hidden=!multi;if(!multi)return;
   $('mh').textContent=`${st.sel.length} systems on ${devName(device())}${S.length>1?', main game screen':''}`;
@@ -1156,7 +1167,7 @@ function overscan(){
 const arName=(i,r)=>i===AR_SQUARE?`1:1 PAR (${dar(r.vw,r.vh)} DAR)`:AR[i][1];
 const dar=(a,b)=>{let x=a,y=b;while(y)[x,y]=[y,x%y];return a/x+':'+b/x};
 function aspect(r){
-  const s=sys(st.focus),V=views(s,r.o,screens()),base=primary(s,{...r.o,ar:AR_CORE}),d=r.want/r.core-1,S=r.S,bx=base.v,L=v=>v/S.w*100+'%',T=v=>v/S.h*100+'%',real=(r.v.w/r.v.h)/r.core-1;
+  const s=sys(st.focus),V=views(s,r.o,screens()),base=primary(s,{...r.o,ar:AR_CORE}),d=r.want/r.core-1,S=r.S,bx=base.v,L=v=>v/S.w*100+'%',T=v=>v/S.h*100+'%',ds=distortion(r);
   const xs=[0,r.v.x,bx.x],ys=[0,r.v.y,bx.y],xe=[S.w,r.v.x+r.v.w,bx.x+bx.w],ye=[S.h,r.v.y+r.v.h,bx.y+bx.h];
   const X0=Math.min(...xs),Y0=Math.min(...ys),TW=Math.max(...xe)-X0,TH=Math.max(...ye)-Y0,at=(x,y,w,h)=>`left:${(x-X0)/TW*100}%;top:${(y-Y0)/TH*100}%;width:${w/TW*100}%;height:${h/TH*100}%`;
   $('arv').style.cssText=`aspect-ratio:${TW}/${TH};max-width:${Math.min(100,TW/TH*75)}%;background:var(--panel)`;   // view extended to whatever runs off the screen
@@ -1164,7 +1175,7 @@ function aspect(r){
   $('art').textContent='The dashed outline is the image at the core\'s original aspect ratio, the solid color is the current one, the frame is the screen.'+(st.force?'':' They match now: turn on "Force an aspect ratio" or pick a format below.')+(V.length>1?` Values are for ${scrName(screens(),V[0].i)}.`:'');
   const sg=(v,u='')=>(v>0?'+':v<0?'−':'')+nf(Math.abs(v),1)+u;
   $('arn').innerHTML=[[nf(r.core,3)+' : 1','core original'],[nf(r.want,3)+' : 1','requested, '+esc(arName(r.o.ar,r))],[sg(d*100,'%'),'aspect ratio difference'],[nf(r.v.w/r.v.h,3)+' : 1','achieved on screen'],
-    [sg(r.v.w-bx.w,' px'),'image width'],[sg(r.v.h-bx.h,' px'),'image height'],[Math.abs(real)<.004?'None':sg(Math.abs(real)*100,'%').replace('+',''),Math.abs(real)<.004?'visible distortion':real>0?'wider than normal':'narrower than normal'],[sg((r.use-base.use)*100,' points'),'screen used']].map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('');
+    [sg(r.v.w-bx.w,' px'),'image width'],[sg(r.v.h-bx.h,' px'),'image height'],[ds.txt,'distortion on screen'],[sg((r.use-base.use)*100,' points'),'screen used']].map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('');
   $('ars').innerHTML=[AR_CORE,...AR.keys()].filter((v,i)=>!i||v!==AR_CORE).map(i=>{const q=primary(s,{...r.o,ar:i}),e=q.want/q.core-1;return`<button class="t" data-ar="${i}" aria-pressed="${r.o.ar===i}">${mini(q,`<div class="c" style="left:${L(bx.x)};top:${T(bx.y)};width:${L(bx.w)};height:${T(bx.h)}"></div>`)}<b>${esc(i===AR_SQUARE?'1:1 PAR':AR[i][1])}</b><span class="s">${Math.abs(e)<.0005?'same as core':sg(e*100,'%')}</span></button>`}).join('');
 }
 
@@ -1211,7 +1222,7 @@ function render(){
   $('key').innerHTML=`<span><i style="background:var(--game)"></i>${st.fill==='flat'?(two&&first?nm[0]:'Game'):'Game area (thumbnails)'}</span>${two?`<span><i style="background:var(--game2)"></i>${nm[1]}</span>`:''}<span><i style="background:var(--bars)"></i>Unused screen</span><span><i class="hatch"></i>Off-screen</span>`;
   const V=VV,many=V.length>1;
   $('why').innerHTML=V.map(({r,i})=>`<span>${many?`<b>${scrName(S,i)}:</b> `:''}${esc(explain(r)+gapTxt(s,r,i,S,o))}</span>`).join('');
-  $('nums').innerHTML=V.map(({r,i})=>(many?`<h3>${scrName(S,i)}</h3>`:'')+numsRow(r)).join('');
+  $('nums').innerHTML=V.map(({r,i})=>(many?`<h3>${scrName(S,i)}</h3>`:'')+numsRow(r)+(st.force?distBox(r):'')).join('');
   cards();compare();overscan();aspect(r);
   $('chips').innerHTML=st.sel.length>1?st.sel.slice(0,40).map(id=>`<button data-x="${esc(id)}" aria-label="Remove ${esc(sys(id).name)}">${esc(sys(id).name)} ×</button>`).join('')+(st.sel.length>40?`<span class="s">and ${st.sel.length-40} more</span>`:''):'';
   save();

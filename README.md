@@ -73,7 +73,7 @@ On desktop the vertical **Settings** bar collapses the column and enlarges the p
 |---|---|
 | Main preview | Every screen of the device, with off-screen parts hatched outside the frame |
 | Explanation | Which multiple was chosen and what is lost on each side |
-| Statistics | One row per lit screen: image size, scale, visible diagonal, screen used, unlit pixels, borders. When a dual-screen system shares one display, each console panel has its own row |
+| Statistics | One row per lit screen: image size, scale, visible diagonal, screen used, unlit pixels, borders. When a dual-screen system shares one display, each console panel has its own row. With *Force an aspect ratio* on, a Distortion block is added |
 | Systems on *device* | One card per selected system, and a sortable comparison table. On dual-screen devices it covers the main game screen |
 | The four options compared | Integer Scale off, Underscale, Overscale and Smart side by side, per screen |
 | Cropped pixels | What Crop Overscan removes and what runs off the screen, in original pixels and in screen pixels, per screen |
@@ -138,6 +138,26 @@ SNES 256×224 with a 4:3 shape, on a 1920×1080 panel, Overscale:
 - multiple = min(ceil(1920 / 299), ceil(1080 / 224)) = min(7, 5) = 5;
 - image = 1495×1120, that is 5.84× horizontally and 5× vertically;
 - the image is 40 px taller than the panel, so 8 native rows are lost: 4 at the top and 4 at the bottom.
+
+### Distortion
+
+With *Force an aspect ratio* on, the page measures how much the picture changes shape:
+
+`distortion = (image width / image height) / core aspect ratio`
+
+- The reference is the shape the core asks for, which is what you see with the option off.
+- The image size is the final one in screen pixels, so integer rounding and *Custom* sizes are included. Differences of up to one screen pixel count as rounding and are reported as no distortion.
+- A result of 1 means no distortion. 1.333 means 33.3% wider at the same height, and 0.857 means 14.3% narrower.
+
+The same number is shown in other ways: a circle becomes an ellipse with that ratio, and a 45° diagonal becomes `atan(1 / distortion)`. Example: SNES, 4:3 according to the core.
+
+| Forced format | Distortion | A circle becomes | A 45° diagonal becomes | Pixel shape |
+|---|---|---|---|---|
+| 4:3 | 1 | circle | 45° | 1.17:1 |
+| 16:9 | 1.333 | 1.33:1 ellipse | 36.9° | 1.56:1 |
+| 8:7 | 0.857 | 1:1.17 ellipse | 49.4° | 1:1 |
+
+Distorted does not mean wrong. SNES at 8:7 is narrower than on a television, but its pixels are square, and some people prefer it for that reason. For this reason the page gives numbers and no judgment. Distortion is also separate from cropping, which is reported as lost rows and columns.
 
 ### Crop Overscan
 
