@@ -47,6 +47,8 @@ On desktop the vertical **Settings** bar collapses the column and enlarges the p
 
 | Control | Effect |
 |---|---|
+| Find the best combination | Turns on *Best fit*, described below. It takes over the scaling and aspect ratio settings. Turning it off brings your own settings back |
+| Each screen / Both screens | Only for two-screen devices: separate settings for each screen, or one combination for both |
 | Integer Scale | Turns whole-number scaling on or off |
 | Underscale / Overscale / Smart | RetroArch's *Integer Scale Scaling* |
 | Integer Scale Axis | Y, Y + X, X, and the variants with half steps |
@@ -73,7 +75,8 @@ On desktop the vertical **Settings** bar collapses the column and enlarges the p
 |---|---|
 | Main preview | Every screen of the device, with off-screen parts hatched outside the frame |
 | Explanation | Which multiple was chosen and what is lost on each side |
-| Statistics | One row per lit screen: image size, scale, visible diagonal, screen used, unlit pixels, borders. When a dual-screen system shares one display, each console panel has its own row. With *Force an aspect ratio* on, a Distortion block is added |
+| Best fit | With the option on: the settings found, the result, and the best alternative that keeps the original shape. On two-screen devices it also says which screen suits the system better |
+| Statistics | One row per lit screen: image size, scale, visible diagonal, screen used, unlit pixels, borders. When a dual-screen system shares one display, each console panel has its own row. With *Force an aspect ratio* on, or when Best fit changes the shape, a Distortion block is added |
 | Systems on *device* | One card per selected system, and a sortable comparison table. On dual-screen devices it covers the main game screen |
 | The four options compared | Integer Scale off, Underscale, Overscale and Smart side by side, per screen |
 | Cropped pixels | What Crop Overscan removes and what runs off the screen, in original pixels and in screen pixels, per screen |
@@ -146,7 +149,7 @@ With *Force an aspect ratio* on, the page measures how much the picture changes 
 `distortion = (image width / image height) / core aspect ratio`
 
 - The reference is the shape the core asks for, which is what you see with the option off.
-- The image size is the final one in screen pixels, so integer rounding and *Custom* sizes are included. Differences of up to one screen pixel count as rounding and are reported as no distortion.
+- The image size is the final one in screen pixels, so integer rounding and *Custom* sizes are included. Differences that rounding alone explains (one screen pixel or, with Integer Scale, half a pixel of the base size that RetroArch rounds) are reported as no distortion.
 - A result of 1 means no distortion. 1.333 means 33.3% wider at the same height, and 0.857 means 14.3% narrower.
 
 The same number is shown in other ways: a circle becomes an ellipse with that ratio, and a 45° diagonal becomes `atan(1 / distortion)`. Example: SNES, 4:3 according to the core.
@@ -158,6 +161,25 @@ The same number is shown in other ways: a circle becomes an ellipse with that ra
 | 8:7 | 0.857 | 1:1.17 ellipse | 49.4° | 1:1 |
 
 Distorted does not mean wrong. SNES at 8:7 is narrower than on a television, but its pixels are square, and some people prefer it for that reason. For this reason the page gives numbers and no judgment. Distortion is also separate from cropping, which is reported as lost rows and columns.
+
+### Best fit
+
+*Find the best combination* tries every mix of Integer Scale (off, Underscale, Overscale, Smart), the six axes, Crop Overscan (on or off) and aspect ratio (the core's own, plus 22 forced formats). *Config* and *Custom* are left out because they depend on values you type. Every attempt goes through the same engine as the rest of the page.
+
+1. Only combinations that cover at least 99.5% of the screen are kept. *Full* without Integer Scale always does, so there is always a result.
+2. Each one gets a cost: `cost = distortion + lost picture`. Distortion is the larger of `d` and `1 / d`, minus 1, so wide and narrow count the same. Lost picture is the share of native pixels removed by Crop Overscan or pushed off the screen.
+3. The lowest cost wins. Among results within one percentage point, the page prefers the core's aspect ratio, then Integer Scale.
+
+An aspect ratio is therefore forced only when it is needed or clearly better. Distortion and loss have the same weight. This is a choice made for this page, not a rule of RetroArch.
+
+When the result changes the shape, the page also names the best combination that keeps it, with the borders that remain.
+
+On devices with two screens:
+
+- **Each screen** finds separate settings for each one. For a system with a single screen, the page compares the two and names the better one: the lower cost or, when they are within one point, the larger picture. RetroArch uses one group of settings at a time, so apply those of the screen you play on.
+- **Both screens** finds the single combination with the lowest average cost that covers both.
+
+The search respects the current rotation, video mode, cropped pixel values and, for DS and 3DS, screen layout and gap. Selecting a tile under *The four options compared* or *Aspect ratio* leaves Best fit and starts from the settings it found.
 
 ### Crop Overscan
 

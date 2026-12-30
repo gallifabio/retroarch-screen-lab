@@ -130,6 +130,7 @@ header :focus-visible{outline-color:var(--onbrand)}header input[type=color]{back
 figcaption{text-align:center}
 .il{display:flex;align-items:center;gap:8px;font-size:14px}.il input[type=number]{width:76px}
 .dist{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:20px;align-items:center;margin-top:10px}.dist svg{display:block;width:100%;max-height:130px}.dist p{margin:0}#hero .dist .nums{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}@media(max-width:560px){.dist{grid-template-columns:minmax(0,1fr)}.dist svg{max-height:110px}}
+.bfit{border:2px solid var(--act);border-radius:8px;padding:12px 16px;margin:14px 0 0}.bfit h3{margin:0 0 6px;font-size:17px}.bfit p{margin:6px 0 0;max-width:none}.bfit ul{margin:6px 0 0;padding-left:20px}.bfs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.bfs>div{padding-top:4px}.bfs>div:not(:only-child){border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:8px}.bfs>.on:not(:only-child){border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
 </style></head><body>
 <header>
 <div><h1>RetroArch Screen Lab</h1><p>How every system really fills your handheld's screen, using RetroArch's own math.</p></div>
@@ -153,6 +154,11 @@ figcaption{text-align:center}
 </dialog>
 <div id="lab">
 <aside id="side" aria-label="Settings">
+<fieldset><legend>Best fit</legend>
+<label class="sw"><input type="checkbox" id="best">Find the best combination</label>
+<p class="s" style="margin-top:6px">Fills the screen with the least distortion and the fewest lost pixels. It takes over the scaling and aspect ratio settings.</p>
+<div id="bestbox"><div class="seg" id="bestm" role="group" aria-label="Best fit on two screens"><button data-v="each">Each screen</button><button data-v="both">Both screens</button></div>
+<p class="s" style="margin-top:6px">Each screen gets its own settings, or both share one combination. The controls below show the main screen.</p></div></fieldset>
 <fieldset><legend>Scaling</legend>
 <label class="sw"><input type="checkbox" id="integer">Integer Scale</label>
 <div id="intbox">
@@ -191,7 +197,7 @@ figcaption{text-align:center}
 <button id="turn">Rotate device</button></div>
 <div id="stage"></div>
 <label class="f" id="calbox" style="max-width:420px">Calibration: adjust until the bar measures 5 cm on a ruler<input type="range" id="cal" min="50" max="200"><span id="ruler" style="height:12px;background:var(--act);display:block"></span></label>
-<div class="key" id="key"></div><p class="why" id="why"></p><div id="nums"></div></section>
+<div class="key" id="key"></div><div id="bfit" class="bfit" hidden></div><p class="why" id="why"></p><div id="nums"></div></section>
 <section id="multisec"><h2 id="mh"></h2><p class="s">All at the same scale: pick a card to see it in detail.</p><div id="cards"></div><button id="more" style="margin-top:12px">Show more</button>
 <details style="margin-top:18px"><summary>Comparison table</summary><div class="scroll"><table id="tab"></table></div></details></section>
 <section><h2>The four options compared</h2><p class="s">Same system, same device. Select a tile to apply it.</p><div class="cmp" id="cmp"></div></section>
@@ -843,7 +849,7 @@ $('ngames').textContent=nf(GAMES.length);
 /* ---------- State ---------- */
 const KEY='retroarch-screen-lab.v1',COL={game:'#2f6fde',game2:'#2f9e62',bars:'#000000',cut:'#ff5a1f',over:'#f2b705'},ACCENT='#0080c0';
 const DEF={theme:'auto',accent:ACCENT,col:{...COL},integer:true,scaling:0,axis:0,crop:true,cropMode:'core',cropMan:[8,0,8,0],force:false,ar:0,cfg:1.33,cust:{x:0,y:0,w:640,h:480},rot:0,
-  dev:'TrimUI/Brick',turn:false,multi:true,sel:['gba','snes','nes','md','psx','nds','b:puckman','b:sf2'],focus:'snes',mode:{},rev:5,lay:'auto',gap:0,view:'fit',fill:'scene',cal:100,wide:false,mine:[]};
+  dev:'TrimUI/Brick',turn:false,multi:true,sel:['gba','snes','nes','md','psx','nds','b:puckman','b:sf2'],focus:'snes',mode:{},rev:5,best:false,bestm:'each',lay:'auto',gap:0,view:'fit',fill:'scene',cal:100,wide:false,mine:[]};
 let st=structuredClone(DEF);
 try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');st={...st,...s,col:{...COL,...s.col},cust:{...DEF.cust,...s.cust}};if(!/^#[0-9a-f]{6}$/i.test(st.accent))st.accent=ACCENT;if((s.rev||0)<3)st.mode={};if((s.rev||0)<4){delete st.mode.psx}if((s.rev||0)<5&&st.accent==='#7d1128')st.accent=ACCENT;st.rev=5}catch(e){}   // rev 3 and 4: the list of video modes changed; rev 5: new default accent
 { /* selections saved with the previous device list: match by normalised name, else use the default */
@@ -906,9 +912,65 @@ function calc(s,p,S,o){
   const lit=pans?pans.reduce((t,q)=>t+q.sw*q.sh,0):seenW*seenH;
   return{pans,gap,lit,v,S,p,o,crop:c,w,h,vw,vh,core,want,sx,sy,out:ins,seenW,seenH,use:lit/(S.w*S.h),inch:Math.hypot(seenW,seenH)/ppi,ppi,intgr:o.integer&&!v.why};
 }
-const primary=(s,o=opts(),S=screens())=>{const ps=parts(s,modeOf(s),S.length),i=ps.findIndex(Boolean);return calc(s,ps[i],S[i],o)};
+/* ---------- Best fit ----------
+   Tries every combination of Integer Scale, scaling, axis, Crop Overscan and aspect ratio through the same engine.
+   1. keep the combinations that fill the screen; 2. lowest cost = distortion + share of the native picture lost;
+   3. within one point of the lowest: core aspect ratio first, then whole multiples */
+/* what whole pixels alone can change: one screen pixel, or half a pixel of RetroArch's rounded base size with Integer Scale */
+const roundTol=r=>Math.max(1/Math.min(r.v.w,r.v.h),r.intgr?.5/Math.min(r.vw,r.vh):0);
+const FULLFILL=.995,MARGIN=.01;
+function score(s,p,S,o){
+  const r=calc(s,p,S,o),n=nativeOut(r),a=p.asp.par?p.asp.v*p.w/p.h:p.asp.v,k0=r.sx/r.sy/((o.rot%2?1/a:a)*r.h/r.w),none=Math.abs(k0-1)<=roundTol(r),k=none?1:k0;
+  const lost=r.pans?1-r.pans.reduce((t,q)=>t+q.sw*q.sh/(q.w*q.h)*q.nw*q.nh,0)/r.pans.reduce((t,q)=>t+q.nw*q.nh,0):1-Math.max(0,r.vw-n[1]-n[3])*Math.max(0,r.vh-n[0]-n[2])/(r.w*r.h);
+  const fill=r.seenW*r.seenH/(S.w*S.h);return{r,k,fill,lost,dist:Math.max(k,1/k)-1,cost:Math.max(k,1/k)-1+lost};
+}
+const bestCache=new Map();
+/* T = [{p: frame, S: screen}, ...]: one entry, or both screens sharing the same settings */
+function best(s,T){
+  const b=opts(),key=JSON.stringify([s.rot,b.rot,T.map(({p,S})=>[p.w,p.h,p.asp,p.crop,p.pan,S.w,S.h,S.d])]);if(bestCache.has(key))return bestCache.get(key);
+  const L=[],hasCrop=T.some(t=>t.p.crop.some(Boolean)),add=o=>{const q=T.map(({p,S})=>score(s,p,S,o));
+    if(o.integer&&!q.some(x=>x.r.intgr)||q.some(x=>!Number.isFinite(x.cost)))return;   // fell back to non-integer (same as off), or an empty image
+    L.push({o,q,forced:o.ar!==AR_CORE,whole:q.every(x=>x.r.intgr),fill:Math.min(...q.map(x=>x.fill)),cost:q.reduce((t,x)=>t+x.cost,0)/q.length})};
+  for(const ar of[AR_CORE,AR_FULL,AR_SQUARE,...Array(AR_CONFIG).keys()]){
+    const o={...b,ar,integer:false,scaling:0,axis:0,crop:false};add(o);
+    for(let scaling=0;scaling<3;scaling++)for(let axis=0;axis<AXES.length;axis++)for(const crop of hasCrop?[false,true]:[false])add({...o,integer:true,scaling,axis,crop});
+  }
+  const pick=(A,f)=>{const m=Math.min(...A.map(f)),w=x=>[+x.forced,+!x.whole,Math.round(f(x)*1e4),+x.o.crop,x.o.scaling,x.o.axis];
+    return A.filter(x=>f(x)<=m+MARGIN).reduce((a,b)=>{const u=w(a),v=w(b),i=u.findIndex((t,j)=>t!==v[j]);return i>=0&&v[i]<u[i]?b:a})};
+  const win=pick(L.filter(x=>x.fill>=FULLFILL),x=>x.cost);
+  /* for comparison: the best result that keeps the original shape, borders allowed */
+  const same=x=>x.q.every(q=>q.dist<.005);win.alt=same(win)?null:pick(L.filter(same),x=>x.cost+1-x.fill);
+  if(bestCache.size>4000)bestCache.clear();bestCache.set(key,win);return win;
+}
+/* settings for each screen: the ones chosen by hand, or the ones Best fit finds */
+function optsAt(s,S){
+  if(!st.best)return S.map(()=>opts());
+  const ps=parts(s,modeOf(s),S.length);if(st.bestm==='both'){const T=ps.map((p,i)=>p&&{p,S:S[i]}).filter(Boolean),o=best(s,T).o;return S.map(()=>o)}
+  return ps.map((p,i)=>p?best(s,[{p,S:S[i]}]).o:null);
+}
+const at=(o,i)=>Array.isArray(o)?o[i]:o;
+const primary=(s,o,S=screens())=>{const ps=parts(s,modeOf(s),S.length),i=ps.findIndex(Boolean);return calc(s,ps[i],S[i],at(o||optsAt(s,S),i))};
+/* leave Best fit keeping what it chose, so a tile can change one setting from there */
+function adopt(){if(!st.best)return;const o=primary(sys(st.focus)).o;Object.assign(st,{best:false,integer:o.integer,scaling:o.scaling,axis:o.axis,crop:o.crop,force:o.ar!==AR_CORE},o.ar!==AR_CORE?{ar:o.ar}:{})}
+function bestBox(s,S){
+  const box=$('bfit');box.hidden=!st.best;if(!st.best)return;
+  const ps=parts(s,modeOf(s),S.length),both=st.bestm==='both',one=ps.find(Boolean),dual=!!modeOf(s).b;
+  const set=o=>[o.integer?`Integer Scale on, ${['Underscale','Overscale','Smart'][o.scaling]}, axis ${AXES[o.axis]}`:'Integer Scale off',...(o.integer&&one.crop.some(Boolean)?['Crop Overscan '+(o.crop?'on':'off')]:[]),o.ar===AR_CORE?'Aspect ratio from the core':'Force an aspect ratio: '+AR[o.ar][1]].map(t=>`<li>${esc(t)}</li>`).join('');
+  const res=x=>[`fills ${x.fill>=.9995?'the whole screen':pc(x.fill)+' of the screen'}`,x.k===1?'no distortion':`${nf(Math.abs(x.k-1)*100,1)}% ${x.k>1?'wider':'narrower'}`,x.lost>.0005?`${pc(x.lost)} of the picture lost`:'nothing lost'].join(', ');
+  const cap=t=>t[0].toUpperCase()+t.slice(1),altTxt=(w,i)=>w.alt?`<p class="s">Keeping the original shape, the best is ${w.alt.o.integer?['Underscale','Overscale','Smart'][w.alt.o.scaling]:'Integer Scale off'}: ${w.alt.q.map((x,j)=>(w.alt.q.length>1?`screen ${j+1} `:'')+res(x)).join('; ')}.</p>`:'';
+  let h='<h3>Best fit</h3>';
+  if(S.length>1&&both&&ps.filter(Boolean).length>1){
+    const w=best(s,ps.map((p,i)=>({p,S:S[i]})));h+=`<p>One combination for both screens:</p><ul>${set(w.o)}</ul>${w.q.map((x,i)=>`<p><b>${scrName(S,i)}:</b> ${res(x)}.</p>`).join('')}${altTxt(w)}`;
+  }else if(S.length>1&&!dual){
+    /* a single-screen system can run on either screen: compare them */
+    const R=S.map((q,i)=>best(s,[{p:one,S:q}])),x=R.map(w=>w.q[0]),d=x[0].cost-x[1].cost,near=Math.abs(d)<=MARGIN,di=x[0].r.inch-x[1].r.inch,tie=near&&Math.abs(di)<.05,W=near?(di>=0?0:1):d<0?0:1;
+    h+=`<p>${tie?'<b>Both screens are equally good.</b>':`<b>Screen ${W+1} is the better choice:</b> ${near?`the result is equivalent and the picture is larger, ${nf(x[W].r.inch,2)}″ against ${nf(x[1-W].r.inch,2)}″`:`it needs less compromise. Distortion plus loss is ${x[W].cost<.0005?'zero':nf(x[W].cost*100,1)+'%'}, against ${nf(x[1-W].cost*100,1)}% on screen ${2-W}`}.`}</p>`;
+    h+=`<div class="bfs">${R.map((w,i)=>`<div${!tie&&i===W?' class="on"':''}><b>${scrName(S,i)}</b><ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${altTxt(w)}</div>`).join('')}</div>`;
+  }else h+=`<div class="bfs">${ps.map((p,i)=>{if(!p)return'';const w=best(s,[{p,S:S[i]}]);return`<div>${S.length>1?`<b>${scrName(S,i)}</b>`:''}<ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${altTxt(w)}</div>`}).join('')}</div>`;
+  box.innerHTML=h;
+}
 /* one result per lit screen: {r: computation, i: screen index} */
-const views=(s,o,S)=>parts(s,modeOf(s),S.length).map((p,i)=>p&&{r:calc(s,p,S[i],o),i}).filter(Boolean);
+const views=(s,o,S)=>parts(s,modeOf(s),S.length).map((p,i)=>p&&{r:calc(s,p,S[i],at(o,i)),i}).filter(Boolean);
 const scrName=(S,i)=>`Screen ${i+1} (${S[i].w}×${S[i].h}, ${nf(S[i].d,2)}″)`;
 const mul=x=>nf(x,2)+'×';
 const scaleTxt=r=>Math.abs(r.sx-r.sy)<.006?mul(r.sy):'H '+mul(r.sx)+' · V '+mul(r.sy);
@@ -932,9 +994,12 @@ function explain(r){
   if(r.o.ar===AR_CUSTOM)return'Custom uses the position and size you typed, bypassing the integer calculation.';
   const tail=lossLong(r);if(r.v.why)return WHY[r.v.why]+' '+tail;
   const names=['Underscale','Overscale','Smart'];
-  let t=names[r.o.scaling]+' picks '+mul(r.v.my)+' vertically'+(Math.abs(r.sx-r.sy)>.006?' and '+mul(r.sx)+' horizontally':'')+'. ';
+  /* with the X axes the whole multiple is the horizontal one, and the height follows the aspect ratio */
+  const ax=r.o.axis>=4,whole=x=>Number.isInteger(+x.toFixed(4));
+  let t=names[r.o.scaling]+' picks '+(Math.abs(r.sx-r.sy)<=.006?mul(r.sy)+' in both directions':ax?mul(r.sx)+' horizontally and '+mul(r.sy)+' vertically':mul(r.sy)+' vertically and '+mul(r.sx)+' horizontally')+'. ';
   t+=tail;
-  if(!Number.isInteger(+r.sx.toFixed(4)))t+=' The horizontal scale is not whole because the aspect ratio corrects the width.';
+  if(ax&&!whole(r.sy))t+=' The vertical scale is not whole because the aspect ratio corrects the height.';
+  else if(!ax&&!whole(r.sx))t+=' The horizontal scale is not whole because the aspect ratio corrects the width.';
   return t;
 }
 
@@ -1074,8 +1139,8 @@ function frame(r){
 let heroR=[];
 function hatch(g,x,y,w,h,col){if(w<=0||h<=0)return;g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.globalAlpha=.5;g.fillStyle=col;g.fillRect(x,y,w,h);g.globalAlpha=1;g.strokeStyle=col;g.lineWidth=2;for(let i=-h;i<w;i+=8){g.beginPath();g.moveTo(x+i,y+h);g.lineTo(x+i+h,y);g.stroke()}g.restore()}
 function hero(){
-  const s=sys(st.focus),S=screens(),o=opts(),ps=parts(s,modeOf(s),S.length),stage=$('stage'),horiz=(device().lay==='h')!==st.turn&&S.length>1;
-  heroR=ps.map((p,i)=>p&&calc(s,p,S[i],o));
+  const s=sys(st.focus),S=screens(),o=optsAt(s,S),ps=parts(s,modeOf(s),S.length),stage=$('stage'),horiz=(device().lay==='h')!==st.turn&&S.length>1;
+  heroR=ps.map((p,i)=>p&&calc(s,p,S[i],at(o,i)));
   const box=S.map((q,i)=>{const r=heroR[i],m=r?r.out:[0,0,0,0];return{l:m[3],r:m[1],t:m[0],b:m[2],w:q.w+m[1]+m[3],h:q.h+m[0]+m[2],ppi:Math.hypot(q.w,q.h)/q.d}});
   const inW=box.map(b=>b.w/b.ppi),inH=box.map(b=>b.h/b.ppi),sum=a=>a.reduce((x,y)=>x+y,0),mx=a=>Math.max(...a);
   const availW=Math.max(220,stage.clientWidth-40-(horiz?14*(S.length-1):0)),availH=Math.max(300,st.wide&&innerWidth>980?Math.min(900,innerHeight-330):Math.min(560,innerHeight*.58))-(horiz?0:26*(S.length-1));
@@ -1105,9 +1170,9 @@ const mini=(r,extra='',max=170)=>`<div class="mini" style="aspect-ratio:${r.S.w}
 const cutTxt=r=>{const l=lossTxt(r);return l?'loses '+l:'nothing lost'};
 
 /* Distortion: shape on screen / shape the core asks for, from the final size in pixels. 1 = none, 1.333 = 33.3% wider at the same height.
-   Differences up to one screen pixel are rounding, not distortion */
+   Differences explained by rounding are not distortion, see roundTol */
 const ratioTxt=x=>{const n=x!==1&&Math.abs(x-1)<.01?3:2;return x>=1?nf(x,n)+':1':'1:'+nf(1/x,n)};
-function distortion(r){const k=r.v.w/r.v.h/r.core,tol=1/Math.min(r.v.w,r.v.h),none=Math.abs(k-1)<=tol;
+function distortion(r){const k=r.v.w/r.v.h/r.core,tol=roundTol(r),none=Math.abs(k-1)<=tol;
   return{k,none,txt:none?'None':nf(Math.abs(k-1)*100,1)+'% '+(k>1?'wider':'narrower'),angle:Math.atan(1/k)*180/Math.PI,before:r.core*r.vh/r.vw,after:r.sx/r.sy,square:Math.abs(r.sx/r.sy-1)<=tol}}
 function distBox(r){
   const d=distortion(r),R=50,rx=d.none?R:R*d.k,m=Math.max(R,rx),sw=Math.max(2,m/40),P=sw*2,box=`${-m-P} ${-R-P} ${2*(m+P)} ${2*(R+P)}`,sq=d.square&&!d.none?' Pixels are now square.':'';
@@ -1115,9 +1180,9 @@ function distBox(r){
   return`<h4>Distortion</h4><div class="dist"><svg viewBox="${box}" style="aspect-ratio:${m+P}/${R+P}" role="img" aria-label="${d.none?'A circle stays a circle':'A circle becomes a '+ratioTxt(d.k)+' ellipse'}"><ellipse rx="${rx}" ry="${R}" fill="var(--act)" fill-opacity=".22" stroke="var(--act)" stroke-width="${sw}"/><circle r="${R}" fill="none" stroke="var(--ink)" stroke-width="${sw}" stroke-dasharray="${sw*3} ${sw*2.5}"/></svg><div><p>${d.none?'<b>No distortion</b>: same shape as the original.':`<b>${d.txt}</b> than the original shape. The dashed line is the original circle.`}${sq}</p><div class="nums">${rows.map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('')}</div></div></div>`}
 
 function cards(){
-  const S=screens(),o=opts(),multi=st.sel.length>1;$('multisec').hidden=!multi;if(!multi)return;
+  const S=screens(),multi=st.sel.length>1;$('multisec').hidden=!multi;if(!multi)return;
   $('mh').textContent=`${st.sel.length} systems on ${devName(device())}${S.length>1?', main game screen':''}`;
-  const R=st.sel.map(id=>{const s=sys(id);return{s,r:primary(s,o,S)}});
+  const R=st.sel.map(id=>{const s=sys(id);return{s,r:primary(s,null,S)}});
   $('cards').innerHTML=R.slice(0,shown).map(({s,r})=>`<button class="t ${s.id===st.focus?'on':''}" data-id="${esc(s.id)}"><span><b>${esc(s.name)}</b><br><span class="s">${natTxt(r)}</span></span><div class="mini" style="aspect-ratio:${r.S.w}/${r.S.h}">${hx(r)}<span class="lab">${inchTxt(r,1)} at ${scaleTxt(r).replace(' · ','<br>')}</span></div><span class="s">${pc(r.use,0)} of the screen, ${cutTxt(r)}</span></button>`).join('');
   $('more').hidden=st.sel.length<=shown;
   const cols=[['System',x=>x.s.name],['Native',x=>x.r.p.w*x.r.p.h],['Image',x=>x.r.v.w*x.r.v.h],['V scale',x=>x.r.sy],['H scale',x=>x.r.sx],['Diagonal',x=>x.r.inch],['Screen used',x=>x.r.use],['Rows lost',x=>lossOf(x.r).rows],['Columns lost',x=>lossOf(x.r).cols]];
@@ -1131,17 +1196,17 @@ function stats(r){const g=[r.v.y,r.S.w-r.v.x-r.v.w,r.S.h-r.v.y-r.v.h,r.v.x].map(
   if(!r.pans)return[{rows:[[r.v.w+'×'+r.v.h,'image in pixels'],scale,[nf(r.inch,2)+'″','visible diagonal'],...end]}];
   return[...r.pans.map(q=>({t:`${q.n}, native ${q.nw}×${q.nh}`,rows:[[q.w+'×'+q.h,'image in pixels'],...(q.sw<q.w||q.sh<q.h?[[q.sw&&q.sh?q.sw+'×'+q.sh:'None','visible pixels']]:[]),scale,[nf(q.inch,2)+'″','visible diagonal'],[pc(q.sw*q.sh/A),'screen used']]})),{t:'Both together',rows:[...end,...(r.gap?[[nf(r.gap),'gap between panels, px']]:[])]}]}
 const numsRow=r=>stats(r).map(g=>(g.t?`<h4>${g.t}</h4>`:'')+'<div class="nums">'+g.rows.map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('')+'</div>').join('');
-function compare(){
-  const s=sys(st.focus),o=opts(),S=screens(),L=[['Integer Scale off',{integer:false}],['Underscale',{integer:true,scaling:0}],['Overscale',{integer:true,scaling:1}],['Smart',{integer:true,scaling:2}]];
-  $('cmp').innerHTML=L.map(([n,x],i)=>{const q=views(s,{...o,crop:i>0&&st.crop,...x},S),on=i?st.integer&&st.scaling===i-1:!st.integer;
+function compare(e){
+  const s=sys(st.focus),S=screens(),o=optsAt(s,S),L=[['Integer Scale off',{integer:false}],['Underscale',{integer:true,scaling:0}],['Overscale',{integer:true,scaling:1}],['Smart',{integer:true,scaling:2}]];
+  $('cmp').innerHTML=L.map(([n,x],i)=>{const q=views(s,o.map(q=>({...q,crop:i>0&&e.crop,...x})),S),on=i?e.integer&&e.scaling===i-1:!e.integer;
     return`<button class="t" data-i="${i}" aria-pressed="${on}"><b>${n}</b>${q.map(({r,i})=>`<span class="scrn">${q.length>1?`<strong>${scrName(S,i)}</strong>`:''}${mini(r)}${stats(r).map(g=>`${g.t?`<strong>${g.t.split(',')[0]}</strong>`:''}<span class="stat">${g.rows.map(([b,t])=>`<span>${(t[0].toUpperCase()+t.slice(1)).replace(' in pixels',', px').replace(' border, px',' border').replace('Gap between panels, px','Gap, px')}</span><b>${b}</b>`).join('')}</span>`).join('')}<span class="s">${cutTxt(r).replace(/^./,c=>c.toUpperCase())}${r.v.why&&r.v.why!=='off'?'. Falls back to non-integer':''}</span></span>`).join('')}</button>`}).join('');
 }
 function overscan(){
-  const s=sys(st.focus),S=screens(),o=opts(),V=views(s,o,S),root=$('ovs');root.replaceChildren();
+  const s=sys(st.focus),S=screens(),V=views(s,optsAt(s,S),S),root=$('ovs');root.replaceChildren();
   $('ovt').textContent='The table shows original pixels and, below them, screen pixels after scaling. "Lost now" adds up both kinds of loss.';
   for(const{r,i:idx}of V){
     /* with Crop Overscan off, still show what it would remove */
-    const act=o.crop,alt=calc(s,r.p,r.S,{...o,crop:!act}),on=act?r:alt,offR=act?alt:r,c=on.crop,sum=c[0]+c[1]+c[2]+c[3],n=nativeOut(r),wrap=document.createElement('div'),box=document.createElement('div');
+    const o=r.o,act=o.crop,alt=calc(s,r.p,r.S,{...o,crop:!act}),on=act?r:alt,offR=act?alt:r,c=on.crop,sum=c[0]+c[1]+c[2]+c[3],n=nativeOut(r),wrap=document.createElement('div'),box=document.createElement('div');
     wrap.className='ovscreen';box.className='ovv';
     const W=r.w,H=r.h,maxW=Math.min(420,(root.clientWidth||360)*(innerWidth>980?.5:1)-120),k=Math.min(maxW/(W*r.core/(W/H)),300/H);
     css(box,{width:W*k*r.core/(W/H)+'px',height:H*k+'px'});
@@ -1155,7 +1220,7 @@ function overscan(){
     const sc=i=>i%2?on.sx:on.sy,rs=i=>i%2?r.sx:r.sy,row=(name,nat,f,area,areaS)=>`<tr><td>${name}</td>${nat.map((v,i)=>`<td${v>.01?' class="bad"':''}>${nf(v,1)}<br><span class="s">${nf(v*f(i))}</span></td>`).join('')}<td>${nf(area)}<br><span class="s">${nf(areaS)}</span></td></tr>`;
     const aC=W*H-on.vw*on.vh,aO=r.vw*r.vh-(r.vw-n[1]-n[3])*(r.vh-n[0]-n[2]),aOs=r.v.w*r.v.h-r.seenW*r.seenH,T=[0,1,2,3].map(i=>r.crop[i]*rs(i)+r.out[i]);
     const src=st.cropMode==='man'?'Manual values.':s.cs==='RA'?`${s.core} follows the RetroArch option.`:s.cs==='C'?`${s.core} applies this crop through its own core option.`:`${s.core} has no default crop for this system: use manual values to simulate one.`;
-    const note=(modeOf(s).b?'Cropping does not apply to dual-screen systems.':src)+(sum?` Without crop: ${offR.v.w}×${offR.v.h} at ${scaleTxt(offR)}. With crop: ${on.v.w}×${on.v.h} at ${scaleTxt(on)}.`:'')+(st.integer?'':' Crop Overscan is available when Integer Scale is on.');
+    const note=(modeOf(s).b?'Cropping does not apply to dual-screen systems.':src)+(sum?` Without crop: ${offR.v.w}×${offR.v.h} at ${scaleTxt(offR)}. With crop: ${on.v.w}×${on.v.h} at ${scaleTxt(on)}.`:'')+(o.integer?'':' Crop Overscan is available when Integer Scale is on.');
     const kind=/^(With|Core frame)/.test(modeOf(s).lab)?'Core frame':'Native picture';
     wrap.innerHTML=(V.length>1?`<h3>${scrName(S,idx)}</h3>`:'')+`<p>${r.pans?r.pans.map(q=>`${q.n} ${q.nw}×${q.nh}, shown at ${q.w}×${q.h}`).join('. '):`${kind} ${W}×${H}, scaled ${scaleTxt(r)} to ${r.v.w}×${r.v.h}`}. ${esc(lossLong(r))}</p>${numsRow(r)}<div class="two"><div class="ovbox"></div><div class="scroll"><table class="ovtab"><thead><tr><th>Crop</th><th>Top</th><th>Right</th><th>Bottom</th><th>Left</th><th>Total</th></tr></thead><tbody>`+
       row(`<i class="hatch2" style="display:inline-block;width:12px;height:12px"></i> Crop Overscan${act?'':' (if enabled)'}`,c,sc,aC,aC*on.sx*on.sy)+
@@ -1172,7 +1237,7 @@ function aspect(r){
   const X0=Math.min(...xs),Y0=Math.min(...ys),TW=Math.max(...xe)-X0,TH=Math.max(...ye)-Y0,at=(x,y,w,h)=>`left:${(x-X0)/TW*100}%;top:${(y-Y0)/TH*100}%;width:${w/TW*100}%;height:${h/TH*100}%`;
   $('arv').style.cssText=`aspect-ratio:${TW}/${TH};max-width:${Math.min(100,TW/TH*75)}%;background:var(--panel)`;   // view extended to whatever runs off the screen
   $('arv').innerHTML=`<div style="background:var(--bars);${at(0,0,S.w,S.h)}"></div>${(r.pans||[r.v]).map((q,i)=>`<div class="v" style="${at(q.x,q.y,q.w,q.h)}${tint(r,i)}"></div>`).join('')}<div style="outline:3px solid var(--ink);outline-offset:-3px;${at(0,0,S.w,S.h)}"></div><div class="c" style="${at(bx.x,bx.y,bx.w,bx.h)}"></div>`;
-  $('art').textContent='The dashed outline is the image at the core\'s original aspect ratio, the solid color is the current one, the frame is the screen.'+(st.force?'':' They match now: turn on "Force an aspect ratio" or pick a format below.')+(V.length>1?` Values are for ${scrName(screens(),V[0].i)}.`:'');
+  $('art').textContent='The dashed outline is the image at the core\'s original aspect ratio, the solid color is the current one, the frame is the screen.'+(st.force||r.o.ar!==AR_CORE?'':' They match now: turn on "Force an aspect ratio" or pick a format below.')+(V.length>1?` Values are for ${scrName(screens(),V[0].i)}.`:'');
   const sg=(v,u='')=>(v>0?'+':v<0?'−':'')+nf(Math.abs(v),1)+u;
   $('arn').innerHTML=[[nf(r.core,3)+' : 1','core original'],[nf(r.want,3)+' : 1','requested, '+esc(arName(r.o.ar,r))],[sg(d*100,'%'),'aspect ratio difference'],[nf(r.v.w/r.v.h,3)+' : 1','achieved on screen'],
     [sg(r.v.w-bx.w,' px'),'image width'],[sg(r.v.h-bx.h,' px'),'image height'],[ds.txt,'distortion on screen'],[sg((r.use-base.use)*100,' points'),'screen used']].map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('');
@@ -1192,23 +1257,27 @@ function paintAccent(root){
 }
 
 /* RetroArch scales the panels and the gap as one image, so a gap can lower the multiple */
-function gapTxt(s,r,i,S,o){if(!r.pans||!st.gap)return'';const z=calc(s,parts(s,modeOf(s),S.length,0)[i],S[i],o),d=Math.abs(z.sy-r.sy)>.006;
+function gapTxt(s,r,i,S,o){if(!r.pans||!st.gap)return'';const z=calc(s,parts(s,modeOf(s),S.length,0)[i],S[i],r.o),d=Math.abs(z.sy-r.sy)>.006;
   return` The ${st.gap} px gap takes ${r.gap} px on screen`+(d?`, and brings the vertical scale from ${mul(z.sy)} to ${mul(r.sy)}.`:'.')}
 
 /* ---------- Render ---------- */
 function press(id,v){for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v===String(v))}
 function render(){
-  const s=sys(st.focus),m=modeOf(s),border=s.modes.find(x=>/^(With|Core frame)/.test(x.lab)),o=opts(),S=screens(),r=primary(s,o,S),root=document.documentElement;
+  const s=sys(st.focus),m=modeOf(s),border=s.modes.find(x=>/^(With|Core frame)/.test(x.lab)),S=screens(),o=optsAt(s,S),r=primary(s,o,S),root=document.documentElement;
+  /* what the controls show: the settings chosen by hand, or the ones Best fit is using */
+  const e=st.best?{...st,integer:r.o.integer,scaling:r.o.scaling,axis:r.o.axis,crop:r.o.crop,force:r.o.ar!==AR_CORE,ar:r.o.ar!==AR_CORE?r.o.ar:st.ar}:st;
+  $('best').checked=st.best;$('bestbox').hidden=!st.best||S.length<2;press('bestm',st.bestm);
+  for(const x of[$('integer').closest('label'),$('intbox'),$('force').closest('label'),$('arbox')]){x.inert=st.best;x.classList.toggle('off',st.best)}
   if(st.theme==='auto')delete root.dataset.t;else root.dataset.t=st.theme;
   paintAccent(root);if(document.activeElement!==$('accent'))$('accent').value=st.accent;
   for(const k in COL){root.style.setProperty('--'+k,st.col[k]);$('k_'+k).value=st.col[k]}
-  $('integer').checked=st.integer;$('crop').checked=st.crop;$('force').checked=st.force;$('axis').value=st.axis;$('cropMode').value=st.cropMode;$('rot').value=st.rot;$('theme').value=st.theme;$('cal').value=st.cal;
-  $('intbox').className=st.integer?'':'off';$('intbox').inert=!st.integer;$('cropbox').hidden=!st.crop;$('cropman').style.display=st.cropMode==='man'?'':'none';
-  $('arbox').hidden=!st.force;$('ar').value=st.ar;$('cfgbox').style.display=st.ar===AR_CONFIG?'':'none';$('custbox').style.display=st.ar===AR_CUSTOM?'':'none';
+  $('integer').checked=e.integer;$('crop').checked=e.crop;$('force').checked=e.force;$('axis').value=e.axis;$('cropMode').value=st.cropMode;$('rot').value=st.rot;$('theme').value=st.theme;$('cal').value=st.cal;
+  $('intbox').className=e.integer&&!st.best?'':'off';$('intbox').inert=!e.integer||st.best;$('cropbox').hidden=!e.crop;$('cropman').style.display=st.cropMode==='man'?'':'none';
+  $('arbox').hidden=!e.force;$('ar').value=e.ar;$('cfgbox').style.display=e.ar===AR_CONFIG?'':'none';$('custbox').style.display=e.ar===AR_CUSTOM?'':'none';
   const set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};st.cropMan.forEach((v,i)=>set('c'+i,v));set('cfg',st.cfg);set('vx',st.cust.x);set('vy',st.cust.y);set('vw',st.cust.w);set('vh',st.cust.h);
   $('lab').classList.toggle('wide',st.wide);const sb=$('sidebtn');sb.setAttribute('aria-expanded',!st.wide);sb.title=st.wide?'Show settings':'Hide settings';
-  press('scaling',st.scaling);press('multi',st.multi?1:0);press('view',st.view);press('fill',st.fill);
-  $('schint').textContent=['The largest whole multiple that fits completely on the screen.','The next multiple up: fills more, but crops the edges.','Overscale if it crops little, otherwise Underscale. Non-integer scale if borders stay above 12%.'][st.scaling];
+  press('scaling',e.scaling);press('multi',st.multi?1:0);press('view',st.view);press('fill',st.fill);
+  $('schint').textContent=['The largest whole multiple that fits completely on the screen.','The next multiple up: fills more, but crops the edges.','Overscale if it crops little, otherwise Underscale. Non-integer scale if borders stay above 12%.'][e.scaling];
   $('ttl').textContent=s.name;$('sub').textContent=`${m.ap?'≈ ':''}${m.w}×${m.h}${m.b?` + ${m.b.w}×${m.b.h}`:''}${r.crop.some(Boolean)?`, ${r.vw}×${r.vh} after Crop Overscan,`:''} on ${devName(device())}. Reference core: ${s.core}`+(border&&border!==m&&!/^(With|Core frame)/.test(m.lab)?`, which can also output ${border.w}×${border.h} (see the video modes)`:'');
   $('mode').hidden=s.modes.length<2;$('mode').innerHTML=s.modes.map((x,i)=>`<option value="${i}">${esc((x.lab+' '+x.w+'×'+x.h+(x.b?` + ${x.b.w}×${x.b.h}`:'')+(x.note?` (${x.note})`:'')).trim())}</option>`).join('');$('mode').value=s.modes.indexOf(m);
   const lay=m.b?[['auto','Screens: automatic'],...(S.length>1?[['split','One per panel']]:[]),['v','Stacked'],['h','Side by side'],['a','Top screen only'],['b','Bottom screen only']]:S.length>1?[['auto','Game and power-up menu'],['s1','Game on screen 1'],['s2','Game on screen 2']]:[];
@@ -1222,8 +1291,8 @@ function render(){
   $('key').innerHTML=`<span><i style="background:var(--game)"></i>${st.fill==='flat'?(two&&first?nm[0]:'Game'):'Game area (thumbnails)'}</span>${two?`<span><i style="background:var(--game2)"></i>${nm[1]}</span>`:''}<span><i style="background:var(--bars)"></i>Unused screen</span><span><i class="hatch"></i>Off-screen</span>`;
   const V=VV,many=V.length>1;
   $('why').innerHTML=V.map(({r,i})=>`<span>${many?`<b>${scrName(S,i)}:</b> `:''}${esc(explain(r)+gapTxt(s,r,i,S,o))}</span>`).join('');
-  $('nums').innerHTML=V.map(({r,i})=>(many?`<h3>${scrName(S,i)}</h3>`:'')+numsRow(r)+(st.force?distBox(r):'')).join('');
-  cards();compare();overscan();aspect(r);
+  $('nums').innerHTML=V.map(({r,i})=>(many?`<h3>${scrName(S,i)}</h3>`:'')+numsRow(r)+(e.force||r.o.ar!==AR_CORE||st.best&&!distortion(r).none?distBox(r):'')).join('');
+  bestBox(s,S);cards();compare(e);overscan();aspect(r);
   $('chips').innerHTML=st.sel.length>1?st.sel.slice(0,40).map(id=>`<button data-x="${esc(id)}" aria-label="Remove ${esc(sys(id).name)}">${esc(sys(id).name)} ×</button>`).join('')+(st.sel.length>40?`<span class="s">and ${st.sel.length-40} more</span>`:''):'';
   save();
 }
@@ -1296,18 +1365,18 @@ $('dev').onchange=e=>{st.dev=e.target.value;st.turn=false;devList();go()};
 $('axis').innerHTML=AXES.map((a,i)=>`<option value="${i}">${a}</option>`).join('');
 $('ar').innerHTML=AR.map((a,i)=>`<option value="${i}">${a[1]}</option>`).join('');
 const on=(id,ev,f)=>$(id).addEventListener(ev,e=>{f(e.target);go()});
-on('integer','change',t=>st.integer=t.checked);on('crop','change',t=>st.crop=t.checked);on('force','change',t=>st.force=t.checked);
+on('best','change',t=>st.best=t.checked);on('integer','change',t=>st.integer=t.checked);on('crop','change',t=>st.crop=t.checked);on('force','change',t=>st.force=t.checked);
 on('axis','change',t=>st.axis=+t.value);on('cropMode','change',t=>st.cropMode=t.value);on('ar','change',t=>st.ar=+t.value);on('rot','change',t=>st.rot=+t.value);on('theme','change',t=>st.theme=t.value);
 on('mode','change',t=>{st.mode[st.focus]=+t.value;list()});on('lay','change',t=>st.lay=t.value);on('gap','input',t=>st.gap=okGap(t.value));on('gap','change',t=>t.value=st.gap);on('f1','input',t=>st.col.game=t.value);on('f2','input',t=>st.col.game2=t.value);on('cal','input',t=>st.cal=+t.value);
 for(const i of[0,1,2,3])on('c'+i,'input',t=>st.cropMan[i]=Math.max(0,Math.min(64,Math.round(+t.value)||0)));
 on('cfg','input',t=>{const v=+t.value;if(v>=.1&&v<=16)st.cfg=v});
 for(const[id,k]of[['vx','x'],['vy','y'],['vw','w'],['vh','h']])on(id,'input',t=>{const v=Math.round(+t.value),lo=k==='w'||k==='h'?1:-9999;if(t.value!==''&&v>=lo&&v<=9999)st.cust[k]=v});
 for(const k in COL)on('k_'+k,'input',t=>st.col[k]=t.value);on('accent','input',t=>st.accent=t.value);$('kreset').onclick=()=>{st.col={...COL};st.accent=ACCENT;go()};
-$('scaling').onclick=e=>{if(e.target.dataset.v){st.scaling=+e.target.dataset.v;go()}};$('view').onclick=e=>{if(e.target.dataset.v){st.view=e.target.dataset.v;go()}};$('fill').onclick=e=>{if(e.target.dataset.v){st.fill=e.target.dataset.v;go()}};
+$('bestm').onclick=e=>{if(e.target.dataset.v){st.bestm=e.target.dataset.v;go()}};$('scaling').onclick=e=>{if(e.target.dataset.v){st.scaling=+e.target.dataset.v;go()}};$('view').onclick=e=>{if(e.target.dataset.v){st.view=e.target.dataset.v;go()}};$('fill').onclick=e=>{if(e.target.dataset.v){st.fill=e.target.dataset.v;go()}};
 $('sidebtn').onclick=()=>{st.wide=!st.wide;go()};
 $('turn').onclick=()=>{st.turn=!st.turn;go()};
-$('cmp').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;st.integer=i>0;if(i)st.scaling=i-1;go()};
-$('ars').onclick=e=>{const b=e.target.closest('[data-ar]');if(!b)return;const i=+b.dataset.ar;st.force=i!==AR_CORE;st.ar=i===AR_CORE?st.ar:i;go()};
+$('cmp').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;adopt();st.integer=i>0;if(i)st.scaling=i-1;go()};
+$('ars').onclick=e=>{const b=e.target.closest('[data-ar]');if(!b)return;const i=+b.dataset.ar;adopt();st.force=i!==AR_CORE;st.ar=i===AR_CORE?st.ar:i;go()};
 const focus=id=>{st.focus=id;go();$('hero').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 $('cards').onclick=e=>{const b=e.target.closest('[data-id]');if(b)focus(b.dataset.id)};$('more').onclick=()=>{shown+=60;go()};
 $('tab').onclick=e=>{const c=e.target.dataset.c;if(c!==undefined){const q=cards.sort||[-1,1];cards.sort=[+c,q[0]===+c?-q[1]:1];return go()}const r=e.target.closest('[data-s]');if(r)focus(r.dataset.s)};
