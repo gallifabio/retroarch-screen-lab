@@ -172,7 +172,7 @@ Distorted does not mean wrong. SNES at 8:7 is narrower than on a television, but
 
 An aspect ratio is therefore forced only when it is needed or clearly better. Distortion and loss have the same weight. This is a choice made for this page, not a rule of RetroArch.
 
-When the result changes the shape, the page also gives the complete settings of the best combination that keeps it, with the borders that remain. The axis matters here: SNES on a 1240×1080 screen fills 80% with Underscale on axis Y, and 88.9% with Underscale on axis X, which cuts 3.1% of the picture. With whole multiples, the shape on screen can also be far from the forced format. The page says so when it happens.
+When the result changes the shape, the page also gives the complete settings of the best combination that keeps it, with the borders that remain. **Try this combination** turns Best fit off and applies those settings, on both screens if the device has two. The axis matters here: SNES on a 1240×1080 screen fills 80% with Underscale on axis Y, and 88.9% with Underscale on axis X, which cuts 3.1% of the picture. With whole multiples, the shape on screen can also be far from the forced format. The page says so when it happens.
 
 On devices with two screens:
 

@@ -131,6 +131,7 @@ figcaption{text-align:center}
 .il{display:flex;align-items:center;gap:8px;font-size:14px}.il input[type=number]{width:76px}
 .dist{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:20px;align-items:center;margin-top:10px}.dist svg{display:block;width:100%;max-height:130px}.dist p{margin:0}#hero .dist .nums{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}@media(max-width:560px){.dist{grid-template-columns:minmax(0,1fr)}.dist svg{max-height:110px}}
 .bfit{border:2px solid var(--act);border-radius:8px;padding:12px 16px;margin:14px 0 0}.bfit h3{margin:0 0 6px;font-size:17px}.bfit p{margin:6px 0 0;max-width:none}.bfit ul{margin:6px 0 0;padding-left:20px}.bfs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.bfs>div{padding-top:4px}.bfs>div:not(:only-child){border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:8px}.bfs>.on:not(:only-child){border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
+.bfit .try{font-size:14px;padding:5px 12px;margin:4px 0 0 4px}
 </style></head><body>
 <header>
 <div><h1>RetroArch Screen Lab</h1><p>How every system really fills your handheld's screen, using RetroArch's own math.</p></div>
@@ -956,8 +957,8 @@ function bestBox(s,S){
   const box=$('bfit');box.hidden=!st.best;if(!st.best)return;
   const ps=parts(s,modeOf(s),S.length),both=st.bestm==='both',one=ps.find(Boolean),dual=!!modeOf(s).b;
   const sets=o=>[o.integer?`Integer Scale on, ${['Underscale','Overscale','Smart'][o.scaling]}, axis ${AXES[o.axis]}`:'Integer Scale off',...(o.integer&&one.crop.some(Boolean)?['Crop Overscan '+(o.crop?'on':'off')]:[]),o.ar===AR_CORE?'Aspect ratio from the core':'Force an aspect ratio: '+AR[o.ar][1]],set=o=>sets(o).map(t=>`<li>${esc(t)}</li>`).join('');
-  const res=x=>[`fills ${x.fill>=.9995?'the whole screen':pc(x.fill)+' of the screen'}`,x.k===1?'no distortion':`${nf(Math.abs(x.k-1)*100,1)}% ${x.k>1?'wider':'narrower'}`,x.lost>.0005?`${pc(x.lost)} of the picture lost`:'nothing lost'].join(', ');
-  const cap=t=>t[0].toUpperCase()+t.slice(1),altTxt=(w,i)=>w.alt?`<p class="s"><b>To keep the original shape</b>, with borders: ${esc(sets(w.alt.o).join('; '))}. ${w.alt.q.map((x,j)=>(w.alt.q.length>1?`Screen ${j+1} `:'')+res(x)).map(cap).join('. ')}.</p>`:'';
+  const res=x=>[`fills ${x.fill>=.9995?'the whole screen':pc(x.fill)+' of the screen'}${x.r.pans&&x.fill-x.r.use>.005?` (${pc(x.r.use)} without the black areas around the panels)`:''}`,x.k===1?'no distortion':`${nf(Math.abs(x.k-1)*100,1)}% ${x.k>1?'wider':'narrower'}`,x.lost>.0005?`${pc(x.lost)} of the picture lost`:'nothing lost'].join(', ');
+  const cap=t=>t[0].toUpperCase()+t.slice(1),altTxt=(w,i)=>w.alt?`<p class="s"><b>To keep the original shape</b>, with borders: ${esc(sets(w.alt.o).join('; '))}. ${w.alt.q.map((x,j)=>(w.alt.q.length>1?`Screen ${j+1} `:'')+res(x)).map(cap).join('. ')}. <button class="try" data-o="${esc(JSON.stringify([w.alt.o.integer,w.alt.o.scaling,w.alt.o.axis,one.crop.some(Boolean)?w.alt.o.crop:null,w.alt.o.ar]))}">Try this combination</button></p>`:'';
   /* with whole multiples the forced format can end up far from the shape on screen */
   const reach=w=>{const q=w.forced?w.q.filter(x=>Math.abs(x.r.v.w/x.r.v.h/x.r.want-1)>.03):[];return q.length?`<p class="s">The shape on screen is ${q.map(x=>nf(x.r.v.w/x.r.v.h,2)+':1').join(' and ')}, not ${esc(AR[w.o.ar][1])}: with these settings RetroArch stops at the closest whole multiple it allows.</p>`:''};
   let h='<h3>Best fit</h3>';
@@ -1376,7 +1377,10 @@ for(const i of[0,1,2,3])on('c'+i,'input',t=>st.cropMan[i]=Math.max(0,Math.min(64
 on('cfg','input',t=>{const v=+t.value;if(v>=.1&&v<=16)st.cfg=v});
 for(const[id,k]of[['vx','x'],['vy','y'],['vw','w'],['vh','h']])on(id,'input',t=>{const v=Math.round(+t.value),lo=k==='w'||k==='h'?1:-9999;if(t.value!==''&&v>=lo&&v<=9999)st.cust[k]=v});
 for(const k in COL)on('k_'+k,'input',t=>st.col[k]=t.value);on('accent','input',t=>st.accent=t.value);$('kreset').onclick=()=>{st.col={...COL};st.accent=ACCENT;go()};
-$('bestm').onclick=e=>{if(e.target.dataset.v){st.bestm=e.target.dataset.v;go()}};$('scaling').onclick=e=>{if(e.target.dataset.v){st.scaling=+e.target.dataset.v;go()}};$('view').onclick=e=>{if(e.target.dataset.v){st.view=e.target.dataset.v;go()}};$('fill').onclick=e=>{if(e.target.dataset.v){st.fill=e.target.dataset.v;go()}};
+$('bestm').onclick=e=>{if(e.target.dataset.v){st.bestm=e.target.dataset.v;go()}};/* use the alternative as manual settings; what it does not need stays as the user left it */
+$('bfit').onclick=e=>{const b=e.target.closest('[data-o]');if(!b)return;const[integer,scaling,axis,crop,ar]=JSON.parse(b.dataset.o);
+  Object.assign(st,{best:false,integer,force:ar!==AR_CORE},integer?{scaling,axis}:{},integer&&crop!==null?{crop}:{},ar!==AR_CORE?{ar}:{});$('best').focus({preventScroll:true});go()};
+$('scaling').onclick=e=>{if(e.target.dataset.v){st.scaling=+e.target.dataset.v;go()}};$('view').onclick=e=>{if(e.target.dataset.v){st.view=e.target.dataset.v;go()}};$('fill').onclick=e=>{if(e.target.dataset.v){st.fill=e.target.dataset.v;go()}};
 $('sidebtn').onclick=()=>{st.wide=!st.wide;go()};
 $('turn').onclick=()=>{st.turn=!st.turn;go()};
 $('cmp').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;adopt();st.integer=i>0;if(i)st.scaling=i-1;go()};
