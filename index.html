@@ -935,7 +935,7 @@ function best(s,T){
     const o={...b,ar,integer:false,scaling:0,axis:0,crop:false};add(o);
     for(let scaling=0;scaling<3;scaling++)for(let axis=0;axis<AXES.length;axis++)for(const crop of hasCrop?[false,true]:[false])add({...o,integer:true,scaling,axis,crop});
   }
-  const pick=(A,f)=>{const m=Math.min(...A.map(f)),w=x=>[+x.forced,+!x.whole,Math.round(f(x)*1e4),+x.o.crop,x.o.scaling,x.o.axis];
+  const pick=(A,f)=>{const m=Math.min(...A.map(f)),w=x=>[+x.forced,+!x.whole,Math.round(f(x)*1e4),+x.o.crop,Math.round(100*Math.max(...x.q.map(q=>Math.abs(Math.log(q.r.v.w/q.r.v.h/q.r.want))))),x.o.scaling,x.o.axis];
     return A.filter(x=>f(x)<=m+MARGIN).reduce((a,b)=>{const u=w(a),v=w(b),i=u.findIndex((t,j)=>t!==v[j]);return i>=0&&v[i]<u[i]?b:a})};
   const win=pick(L.filter(x=>x.fill>=FULLFILL),x=>x.cost);
   /* for comparison: the best result that keeps the original shape, borders allowed */
@@ -955,18 +955,20 @@ function adopt(){if(!st.best)return;const o=primary(sys(st.focus)).o;Object.assi
 function bestBox(s,S){
   const box=$('bfit');box.hidden=!st.best;if(!st.best)return;
   const ps=parts(s,modeOf(s),S.length),both=st.bestm==='both',one=ps.find(Boolean),dual=!!modeOf(s).b;
-  const set=o=>[o.integer?`Integer Scale on, ${['Underscale','Overscale','Smart'][o.scaling]}, axis ${AXES[o.axis]}`:'Integer Scale off',...(o.integer&&one.crop.some(Boolean)?['Crop Overscan '+(o.crop?'on':'off')]:[]),o.ar===AR_CORE?'Aspect ratio from the core':'Force an aspect ratio: '+AR[o.ar][1]].map(t=>`<li>${esc(t)}</li>`).join('');
+  const sets=o=>[o.integer?`Integer Scale on, ${['Underscale','Overscale','Smart'][o.scaling]}, axis ${AXES[o.axis]}`:'Integer Scale off',...(o.integer&&one.crop.some(Boolean)?['Crop Overscan '+(o.crop?'on':'off')]:[]),o.ar===AR_CORE?'Aspect ratio from the core':'Force an aspect ratio: '+AR[o.ar][1]],set=o=>sets(o).map(t=>`<li>${esc(t)}</li>`).join('');
   const res=x=>[`fills ${x.fill>=.9995?'the whole screen':pc(x.fill)+' of the screen'}`,x.k===1?'no distortion':`${nf(Math.abs(x.k-1)*100,1)}% ${x.k>1?'wider':'narrower'}`,x.lost>.0005?`${pc(x.lost)} of the picture lost`:'nothing lost'].join(', ');
-  const cap=t=>t[0].toUpperCase()+t.slice(1),altTxt=(w,i)=>w.alt?`<p class="s">Keeping the original shape, the best is ${w.alt.o.integer?['Underscale','Overscale','Smart'][w.alt.o.scaling]:'Integer Scale off'}: ${w.alt.q.map((x,j)=>(w.alt.q.length>1?`screen ${j+1} `:'')+res(x)).join('; ')}.</p>`:'';
+  const cap=t=>t[0].toUpperCase()+t.slice(1),altTxt=(w,i)=>w.alt?`<p class="s"><b>To keep the original shape</b>, with borders: ${esc(sets(w.alt.o).join('; '))}. ${w.alt.q.map((x,j)=>(w.alt.q.length>1?`Screen ${j+1} `:'')+res(x)).map(cap).join('. ')}.</p>`:'';
+  /* with whole multiples the forced format can end up far from the shape on screen */
+  const reach=w=>{const q=w.forced?w.q.filter(x=>Math.abs(x.r.v.w/x.r.v.h/x.r.want-1)>.03):[];return q.length?`<p class="s">The shape on screen is ${q.map(x=>nf(x.r.v.w/x.r.v.h,2)+':1').join(' and ')}, not ${esc(AR[w.o.ar][1])}: with these settings RetroArch stops at the closest whole multiple it allows.</p>`:''};
   let h='<h3>Best fit</h3>';
   if(S.length>1&&both&&ps.filter(Boolean).length>1){
-    const w=best(s,ps.map((p,i)=>({p,S:S[i]})));h+=`<p>One combination for both screens:</p><ul>${set(w.o)}</ul>${w.q.map((x,i)=>`<p><b>${scrName(S,i)}:</b> ${res(x)}.</p>`).join('')}${altTxt(w)}`;
+    const w=best(s,ps.map((p,i)=>({p,S:S[i]})));h+=`<p>One combination for both screens:</p><ul>${set(w.o)}</ul>${w.q.map((x,i)=>`<p><b>${scrName(S,i)}:</b> ${res(x)}.</p>`).join('')}${reach(w)}${altTxt(w)}`;
   }else if(S.length>1&&!dual){
     /* a single-screen system can run on either screen: compare them */
     const R=S.map((q,i)=>best(s,[{p:one,S:q}])),x=R.map(w=>w.q[0]),d=x[0].cost-x[1].cost,near=Math.abs(d)<=MARGIN,di=x[0].r.inch-x[1].r.inch,tie=near&&Math.abs(di)<.05,W=near?(di>=0?0:1):d<0?0:1;
     h+=`<p>${tie?'<b>Both screens are equally good.</b>':`<b>Screen ${W+1} is the better choice:</b> ${near?`the result is equivalent and the picture is larger, ${nf(x[W].r.inch,2)}″ against ${nf(x[1-W].r.inch,2)}″`:`it needs less compromise. Distortion plus loss is ${x[W].cost<.0005?'zero':nf(x[W].cost*100,1)+'%'}, against ${nf(x[1-W].cost*100,1)}% on screen ${2-W}`}.`}</p>`;
-    h+=`<div class="bfs">${R.map((w,i)=>`<div${!tie&&i===W?' class="on"':''}><b>${scrName(S,i)}</b><ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${altTxt(w)}</div>`).join('')}</div>`;
-  }else h+=`<div class="bfs">${ps.map((p,i)=>{if(!p)return'';const w=best(s,[{p,S:S[i]}]);return`<div>${S.length>1?`<b>${scrName(S,i)}</b>`:''}<ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${altTxt(w)}</div>`}).join('')}</div>`;
+    h+=`<div class="bfs">${R.map((w,i)=>`<div${!tie&&i===W?' class="on"':''}><b>${scrName(S,i)}</b><ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${reach(w)}${altTxt(w)}</div>`).join('')}</div>`;
+  }else h+=`<div class="bfs">${ps.map((p,i)=>{if(!p)return'';const w=best(s,[{p,S:S[i]}]);return`<div>${S.length>1?`<b>${scrName(S,i)}</b>`:''}<ul>${set(w.o)}</ul><p>${cap(res(w.q[0]))}.</p>${reach(w)}${altTxt(w)}</div>`}).join('')}</div>`;
   box.innerHTML=h;
 }
 /* one result per lit screen: {r: computation, i: screen index} */
@@ -1277,7 +1279,7 @@ function render(){
   const set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};st.cropMan.forEach((v,i)=>set('c'+i,v));set('cfg',st.cfg);set('vx',st.cust.x);set('vy',st.cust.y);set('vw',st.cust.w);set('vh',st.cust.h);
   $('lab').classList.toggle('wide',st.wide);const sb=$('sidebtn');sb.setAttribute('aria-expanded',!st.wide);sb.title=st.wide?'Show settings':'Hide settings';
   press('scaling',e.scaling);press('multi',st.multi?1:0);press('view',st.view);press('fill',st.fill);
-  $('schint').textContent=['The largest whole multiple that fits completely on the screen.','The next multiple up: fills more, but crops the edges.','Overscale if it crops little, otherwise Underscale. Non-integer scale if borders stay above 12%.'][e.scaling];
+  $('schint').textContent=['The largest whole multiple that fits completely on the screen.','The next multiple up: fills more, but crops the edges.','Overscale if it crops little, otherwise Underscale. Non-integer scale if borders stay above 12%.'][e.scaling]+(e.integer&&e.axis&&!e.scaling?' With this axis the width goes to the closest whole multiple, so some columns can fall off the screen.':'');
   $('ttl').textContent=s.name;$('sub').textContent=`${m.ap?'≈ ':''}${m.w}×${m.h}${m.b?` + ${m.b.w}×${m.b.h}`:''}${r.crop.some(Boolean)?`, ${r.vw}×${r.vh} after Crop Overscan,`:''} on ${devName(device())}. Reference core: ${s.core}`+(border&&border!==m&&!/^(With|Core frame)/.test(m.lab)?`, which can also output ${border.w}×${border.h} (see the video modes)`:'');
   $('mode').hidden=s.modes.length<2;$('mode').innerHTML=s.modes.map((x,i)=>`<option value="${i}">${esc((x.lab+' '+x.w+'×'+x.h+(x.b?` + ${x.b.w}×${x.b.h}`:'')+(x.note?` (${x.note})`:'')).trim())}</option>`).join('');$('mode').value=s.modes.indexOf(m);
   const lay=m.b?[['auto','Screens: automatic'],...(S.length>1?[['split','One per panel']]:[]),['v','Stacked'],['h','Side by side'],['a','Top screen only'],['b','Bottom screen only']]:S.length>1?[['auto','Game and power-up menu'],['s1','Game on screen 1'],['s2','Game on screen 2']]:[];
@@ -1324,12 +1326,14 @@ $('multi').onclick=e=>{if(!e.target.dataset.v)return;st.multi=e.target.dataset.v
 
 /* ---------- Devices ---------- */
 const LAST=/^(Other|Not in|Generic)/;
+/* by name inside each brand: RG 35XX and RG-35XX sort together, and 9 comes before 10 */
+const nameKey=d=>d.name.toLowerCase().replace(/[^\p{L}\p{N}+]+/gu,' ').trim(),byName=(a,b)=>nameKey(a).localeCompare(nameKey(b),'en',{numeric:true})||(b.year||0)-(a.year||0);
 function devList(){const G=Object.create(null),cur=device().id,q=$('dq').value.toLowerCase().split(/\s+/).map(t=>t.replace(/[^a-z0-9.]/g,'')).filter(Boolean),flat=t=>t.toLowerCase().replace(/[^a-z0-9.]/g,'');let n=0;
   const hit=d=>{const t=flat(d.brand+d.name+(d.year||'')+d.s.map(s=>s.w+'x'+s.h).join(''));return q.every(x=>t.includes(x))};
   for(const d of st.mine)if(hit(d)&&++n||d.id===cur)(G[d.brand||'My devices']??=[]).push(d);for(const d of DEVS)if(hit(d)&&++n||d.id===cur)(G[d.brand]??=[]).push(d);
   $('dn').textContent=q.length?n+' found':nf(st.mine.length+DEVS.length)+' available';
   const rank=b=>b==='My devices'?-1:LAST.test(b)&&BRANDS.includes(b)?1+BRANDS.indexOf(b):0;
-  $('dev').innerHTML=Object.entries(G).sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b,'en',{sensitivity:'base'})).map(([b,l])=>`<optgroup label="${esc(b)}">${l.map(d=>`<option value="${esc(d.id)}">${esc(devName(d))}${d.year?` (${d.year}${d.soon?', upcoming':''})`:d.brand&&d.id.startsWith('mio/')?' (custom)':''}: ${d.s.map(s=>`${s.w}×${s.h} ${nf(s.d,2)}″`).join(' + ')}</option>`).join('')}</optgroup>`).join('');$('dev').value=cur}
+  $('dev').innerHTML=Object.entries(G).sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b,'en',{sensitivity:'base'})).map(([b,l])=>`<optgroup label="${esc(b)}">${l.sort(byName).map(d=>`<option value="${esc(d.id)}">${esc(devName(d))}${d.year?` (${d.year}${d.soon?', upcoming':''})`:d.brand&&d.id.startsWith('mio/')?' (custom)':''}: ${d.s.map(s=>`${s.w}×${s.h} ${nf(s.d,2)}″`).join(' + ')}</option>`).join('')}</optgroup>`).join('');$('dev').value=cur}
 const scrRow=(s,i)=>`<fieldset class="scr"><legend>${ed.length>1?'Screen '+(i+1):'Screen'}</legend><label>Width px<input type="number" id="sw${i}" min="16" max="16384" value="${s.w}"></label><label>Height px<input type="number" id="sh${i}" min="16" max="16384" value="${s.h}"></label><label>Diagonal, inches<input type="number" id="sd${i}" min="0.3" max="200" step="0.01" value="${s.d}"></label></fieldset>`;
 let ed=[{w:1280,h:720,d:5}];
 const readEd=()=>ed.forEach((s,i)=>{s.w=Math.round(+$('sw'+i).value);s.h=Math.round(+$('sh'+i).value);s.d=+$('sd'+i).value});

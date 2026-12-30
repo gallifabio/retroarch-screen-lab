@@ -172,7 +172,7 @@ Distorted does not mean wrong. SNES at 8:7 is narrower than on a television, but
 
 An aspect ratio is therefore forced only when it is needed or clearly better. Distortion and loss have the same weight. This is a choice made for this page, not a rule of RetroArch.
 
-When the result changes the shape, the page also names the best combination that keeps it, with the borders that remain.
+When the result changes the shape, the page also gives the complete settings of the best combination that keeps it, with the borders that remain. The axis matters here: SNES on a 1240×1080 screen fills 80% with Underscale on axis Y, and 88.9% with Underscale on axis X, which cuts 3.1% of the picture. With whole multiples, the shape on screen can also be far from the forced format. The page says so when it happens.
 
 On devices with two screens:
 
@@ -209,7 +209,7 @@ Press **Custom device** in the header.
 4. With two screens, choose *Stacked* or *Side by side*.
 5. Press **Save and use**.
 
-The device joins the group of its brand in the device list, marked *(custom)*. A new brand gets its own group in alphabetical order. Devices without a brand are under *My devices*, at the top.
+The device joins the group of its brand in the device list, marked *(custom)*. A new brand gets its own group in alphabetical order. Devices without a brand are under *My devices*, at the top. Inside each group, devices are sorted by name.
 
 To change or delete one of your devices, select it and press **Custom device** again. **Create another** in the same window starts a new one. When a built-in device is selected, **Copy current device** fills the form with its screens.
 
