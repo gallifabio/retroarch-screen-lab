@@ -1211,6 +1211,13 @@ function stats(r){const g=[r.v.y,r.S.w-r.v.x-r.v.w,r.S.h-r.v.y-r.v.h,r.v.x].map(
   if(!r.pans)return[{rows:[[r.v.w+'×'+r.v.h,'image in pixels'],scale,[nf(r.inch,2)+'″','visible diagonal'],...end]}];
   return[...r.pans.map(q=>({t:`${q.n}, native ${q.nw}×${q.nh}`,rows:[[q.w+'×'+q.h,'image in pixels'],...(q.sw<q.w||q.sh<q.h?[[q.sw&&q.sh?q.sw+'×'+q.sh:'None','visible pixels']]:[]),scale,[nf(q.inch,2)+'″','visible diagonal'],[pc(q.sw*q.sh/A),'screen used']]})),{t:'Both together',rows:[...end,...(r.gap?[[nf(r.gap),'gap between panels, px']]:[])]}]}
 const numsRow=r=>stats(r).map(g=>(g.t?`<h4>${g.t}</h4>`:'')+'<div class="nums">'+g.rows.map(([b,t])=>`<div><b>${b}</b>${t}</div>`).join('')+'</div>').join('');
+/* how "visible diagonal" is worked out, with the numbers on screen: the same pixels are smaller on a denser panel */
+function ppiNote(V,S){
+  const len=(w,h)=>nf(Math.hypot(w,h))+' px',row=({r,i})=>{
+    const seen=(r.pans||[{sw:r.seenW,sh:r.seenH,inch:r.inch}]).filter(q=>q.sw&&q.sh).map(q=>`${q.n?q.n+': ':''}${q.sw}×${q.sh} is ${len(q.sw,q.sh)} diagonally, and ${len(q.sw,q.sh)} ÷ ${nf(r.ppi)} ppi ≈ ${nf(q.inch,2)}″`);
+    return`<p class="s">${V.length>1?`<b>Screen ${i+1}:</b> `:''}${len(r.S.w,r.S.h)} along a ${nf(r.S.d,2)}″ diagonal make ${nf(r.ppi)} pixels per inch (ppi).${seen.length?' '+seen.join('. ')+'.':''}</p>`};
+  const[a,b]=V.map(x=>x.r.ppi),d=b?1-Math.min(a,b)/Math.max(a,b):0;
+  return`<h4>How the visible diagonal is calculated</h4>${V.map(row).join('')}${d>.005?`<p class="s">Screen ${V[a>b?0:1].i+1} is denser, so its pixels are smaller: an image with the same number of pixels looks ${nf(d*100,d<.02?1:0)}% smaller there.</p>`:''}`}
 function compare(e){
   const s=sys(st.focus),S=screens(),o=optsAt(s,S),L=[['Integer Scale off',{integer:false}],['Underscale',{integer:true,scaling:0}],['Overscale',{integer:true,scaling:1}],['Smart',{integer:true,scaling:2}]];
   $('cmp').innerHTML=L.map(([n,x],i)=>{const q=views(s,o.map(q=>({...q,crop:i>0&&e.crop,...x})),S),on=i?e.integer&&e.scaling===i-1:!e.integer;
@@ -1306,7 +1313,7 @@ function render(){
   $('key').innerHTML=`<span><i style="background:var(--game)"></i>${st.fill==='flat'?(two&&first?nm[0]:'Game'):'Game area (thumbnails)'}</span>${two?`<span><i style="background:var(--game2)"></i>${nm[1]}</span>`:''}<span><i style="background:var(--bars)"></i>Unused screen</span><span><i class="hatch"></i>Off-screen</span>`;
   const V=VV,many=V.length>1;
   $('why').innerHTML=V.map(({r,i})=>`<span>${many?`<b>${scrName(S,i)}:</b> `:''}${esc(explain(r)+gapTxt(s,r,i,S,o))}</span>`).join('');
-  $('nums').innerHTML=V.map(({r,i})=>(many?`<h3>${scrName(S,i)}</h3>`:'')+numsRow(r)+(e.force||r.o.ar!==AR_CORE||st.best&&!distortion(r).none?distBox(r):'')).join('');
+  $('nums').innerHTML=V.map(({r,i})=>(many?`<h3>${scrName(S,i)}</h3>`:'')+numsRow(r)+(e.force||r.o.ar!==AR_CORE||st.best&&!distortion(r).none?distBox(r):'')).join('')+ppiNote(V,S);
   bestBox(s,S);cards();compare(e);overscan();aspect(r);
   $('chips').innerHTML=st.sel.length>1?st.sel.slice(0,40).map(id=>`<button data-x="${esc(id)}" aria-label="Remove ${esc(sys(id).name)}">${esc(sys(id).name)} ×</button>`).join('')+(st.sel.length>40?`<span class="s">and ${st.sel.length-40} more</span>`:''):'';
   save();

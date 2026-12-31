@@ -77,7 +77,7 @@ On desktop the vertical **Settings** bar collapses the column and enlarges the p
 | Main preview | Every screen of the device, with off-screen parts hatched outside the frame |
 | Explanation | Which multiple was chosen and what is lost on each side |
 | Best fit | With the option on: the settings found, the result, and the best alternative that keeps the original shape. On two-screen devices it also says which screen suits the system better |
-| Statistics | One row per lit screen: image size, scale, visible diagonal, screen used, unlit pixels, borders. When a dual-screen system shares one display, each console panel has its own row. With *Force an aspect ratio* on, or when Best fit changes the shape, a Distortion block is added |
+| Statistics | One row per lit screen: image size, scale, visible diagonal, screen used, unlit pixels, borders. A note below shows how the visible diagonal follows from the density of each panel. When a dual-screen system shares one display, each console panel has its own row. With *Force an aspect ratio* on, or when Best fit changes the shape, a Distortion block is added |
 | Systems on *device* | One card per selected system, and a sortable comparison table. On dual-screen devices it covers the main game screen |
 | The four options compared | Integer Scale off, Underscale, Overscale and Smart side by side, per screen |
 | Cropped pixels | What Crop Overscan removes and what runs off the screen, in original pixels and in screen pixels, per screen |
@@ -92,6 +92,7 @@ On desktop the vertical **Settings** bar collapses the column and enlarges the p
 - **Core frame**: what the emulator hands to RetroArch. Some cores add borders or overscan. Those larger frames are separate video modes labeled *With borders* or *Core frame*.
 - **DAR**: display aspect ratio, the shape of the whole image.
 - **PAR**: pixel aspect ratio, the shape of one pixel. DAR = PAR × width / height.
+- **ppi**: pixels per inch, the density of a panel. It is the panel's diagonal in pixels divided by its diagonal in inches.
 
 ### Order of operations
 
@@ -142,6 +143,26 @@ SNES 256×224 with a 4:3 shape, on a 1920×1080 panel, Overscale:
 - multiple = min(ceil(1920 / 299), ceil(1080 / 224)) = min(7, 5) = 5;
 - image = 1495×1120, that is 5.84× horizontally and 5× vertically;
 - the image is 40 px taller than the panel, so 8 native rows are lost: 4 at the top and 4 at the bottom.
+
+### Visible diagonal
+
+The visible diagonal is the physical size of the picture you see. It depends on the density of the panel, not only on the number of pixels:
+
+1. panel diagonal in pixels = `√(width² + height²)`;
+2. density = panel diagonal in pixels / panel diagonal in inches;
+3. visible diagonal = diagonal of the visible picture in pixels / density.
+
+So the same image can have different sizes on two panels. Example: Nintendo DS on Retroid Pocket Duo Lite, Underscale, 1280×960 on both screens.
+
+| | Screen 1 | Screen 2 |
+|---|---|---|
+| Panel | 1920×1080, 5.5″ | 1280×960, 4.2″ |
+| Density | 2203 / 5.5 = 401 ppi | 1600 / 4.2 = 381 ppi |
+| Visible diagonal | 1600 / 401 = 3.99″ | 1600 / 381 = 4.2″ |
+
+The pixels of screen 1 are smaller, so the image looks about 5% smaller there. The page shows this calculation under the statistics, with the numbers of the current case. *Fit* and *Real size* respect these proportions, while *1:1 pixel* does not: there, images with the same number of pixels look identical.
+
+The result is as accurate as the diagonal in inches given for the device, which is usually rounded to one decimal.
 
 ### Distortion
 
